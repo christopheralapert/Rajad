@@ -15,6 +15,11 @@ export function TrackCard({ track, showViewOnMap = false }: TrackCardProps) {
 
   const avg = typeof track.avgRating === 'number' ? track.avgRating : null;
   const avgLabel = avg != null ? avg.toFixed(1) : null;
+  const counties = track.counties?.length ? track.counties : [track.county];
+  const location = track.location.toLowerCase();
+  const extraCounties = [...new Set(counties)].filter(
+    county => county && !location.includes(county.toLowerCase())
+  );
 
   const difficultyColors: Record<string, string> = {
     Easy: 'bg-green-100 text-green-700',
@@ -66,8 +71,8 @@ export function TrackCard({ track, showViewOnMap = false }: TrackCardProps) {
           {track.environment && (
             <span className="px-2 py-1 rounded text-xs bg-gray-100 text-gray-700">{t(`environment.${track.environment}`)}</span>
           )}
-          {(track.counties?.length || track.county) && (
-            <span className="px-2 py-1 rounded text-xs bg-gray-100 text-gray-700">{track.counties?.join(', ') || track.county}</span>
+          {extraCounties.length > 0 && (
+            <span className="px-2 py-1 rounded text-xs bg-gray-100 text-gray-700">{extraCounties.join(', ')}</span>
           )}
         </div>
 

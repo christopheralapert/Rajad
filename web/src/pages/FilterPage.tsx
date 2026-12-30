@@ -11,44 +11,59 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../components/ui/select';
-import { Checkbox } from '../components/ui/checkbox';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useTracks } from '../hooks/useTracks';
-import { filterAndSortTracks, type TrackSortOption } from './filterUtils';
+import {
+  defaults, fields, filterAndSortTracks, filterOptions, PAGE_SIZE, parseFilters,
+  serializeFilters, SLIDER_END, type FilterState, type TrackSortOption,
+} from './filterUtils';
 
 export function FilterPage() {
   const { i18n, t } = useTranslation();
   const lang = i18n.language?.startsWith('en') ? 'en' : 'et';
   const { data: tracks, loading, error } = useTracks(lang);
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [lengthRange, setLengthRange] = useState<[number, number]>([0, 100]);
-  const [sortBy, setSortBy] = useState<TrackSortOption>('name-asc');
-
-  const maxLength = useMemo(() => {
-    const vals = tracks.map((t) => t.length).filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
-    if (!vals.length) return 100;
-    const max = Math.max(...vals);
-    return Math.max(100, Math.min(400, Math.ceil(max / 10) * 10));
-  }, [tracks]);
-
-  useEffect(() => {
-    if (lengthRange[1] === 100 && maxLength > 100) {
-      setLengthRange([0, maxLength]);
+  const [params, setParams] = useSearchParams();
+  const parsed = useMemo(() => parseFilters(params), [params]);
+  const options = useMemo(() => filterOptions(tracks, parsed.county, lang), [tracks, parsed.county, lang]);
+  const hasLength = tracks.some(track => Number.isFinite(track.length));
+  const filters = useMemo(() => {
+    if (loading || error) return parsed;
+    const valid = { ...parsed };
+    for (const field of fields) {
+      if (!options[field].includes(valid[field])) valid[field] = '';
     }
-  }, [maxLength, lengthRange]);
+    if (!hasLength) return { ...valid, min: 0, max: Infinity };
+    return valid;
+  }, [parsed, options, hasLength, loading, error]);
 
-  const filteredTracks = useMemo(() => {
-    return filterAndSortTracks(tracks, searchQuery, lengthRange, sortBy, lang);
-  }, [tracks, searchQuery, lengthRange, sortBy, lang]);
+  const [draft, setDraft] = useState(filters.q);
+  useEffect(() => setDraft(filters.q), [filters.q]);
+  useEffect(() => {
+    if (draft === filters.q) return;
+    const timer = window.setTimeout(() => {
+      setParams(serializeFilters({ ...filters, q: draft, visible: PAGE_SIZE }), { replace: true });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [draft, filters, setParams]);
 
-  const clearFilters = () => {
-    setSearchQuery('');
-    setLengthRange([0, maxLength]);
-    setSortBy('name-asc');
-  };
+  function update(changes: Partial<FilterState>) {
+    setParams(serializeFilters({ ...filters, q: draft, visible: PAGE_SIZE, ...changes }), { replace: true });
+  }
 
-  const activeFiltersCount = (searchQuery ? 1 : 0) + (lengthRange[0] !== 0 || lengthRange[1] !== maxLength ? 1 : 0);
+  function clearFilters() {
+    setDraft('');
+    update(defaults);
+  }
+
+  const filteredTracks = useMemo(() => filterAndSortTracks(
+    tracks, filters.q, [filters.min, filters.max], filters.sort, lang, filters
+  ), [tracks, filters, lang]);
+  const visibleTracks = filteredTracks.slice(0, filters.visible);
+  const upperLabel = filters.max === Infinity ? '50+ km' : `${filters.max} km`;
+  const activeFiltersCount = Number(!!draft) + Number(filters.min !== 0 || filters.max !== Infinity)
+    + fields.filter(field => filters[field]).length;
   const resultsLabel = filteredTracks.length === 1
     ? t('filter.resultsFoundOne', { count: filteredTracks.length })
     : t('filter.resultsFound', { count: filteredTracks.length });
@@ -85,27 +100,56 @@ export function FilterPage() {
                   <Input
                     type="text"
                     placeholder={t('filter.searchPlaceholder')}
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    aria-label={t('filter.search')}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
                     className="pl-10"
                   />
                 </div>
               </div>
 
-              {/* Length */}
-              <div className="mb-6">
-                <Label className="mb-2">
-                  {t('filter.trailLength')}: {lengthRange[0]} - {lengthRange[1]} km
-                </Label>
-                <Slider
-                  min={0}
-                  max={maxLength}
-                  step={0.5}
-                  value={lengthRange}
-                  onValueChange={(value) => setLengthRange(value as [number, number])}
-                  className="mt-2"
-                />
-              </div>
+              {fields.map(field => options[field].length > 0 && (
+                <div key={field} className="mb-6">
+                  <Label htmlFor={field} className="mb-2">{t(`filter.${field}`)}</Label>
+                  <Select
+                    value={filters[field] || '*'}
+                    onValueChange={value => update({
+                      ...(field === 'county' ? { municipality: '' } : {}),
+                      [field]: value === '*' ? '' : value,
+                    })}
+                  >
+                    <SelectTrigger id={field} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="*">{t('filter.all')}</SelectItem>
+                      {options[field].map(value => (
+                        <SelectItem key={value} value={value}>
+                          {field === 'difficulty' || field === 'environment' ? t(`${field}.${value}`) : value}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ))}
+
+              {hasLength && (
+                <div className="mb-6">
+                  <Label className="mb-2">
+                    {t('filter.trailLength')}: {filters.min} – {upperLabel}
+                  </Label>
+                  <Slider
+                    min={0}
+                    max={SLIDER_END}
+                    step={0.5}
+                    value={[filters.min, Math.min(filters.max, SLIDER_END)]}
+                    thumbLabels={[t('filter.minLength'), t('filter.maxLength')]}
+                    thumbValueTexts={[`${filters.min} km`, filters.max === Infinity ? t('filter.unlimited') : upperLabel]}
+                    onValueChange={([min, max]) => update({ min: Math.min(min, 50), max: max === SLIDER_END ? Infinity : max })}
+                    className="mt-2"
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -117,8 +161,8 @@ export function FilterPage() {
                 {error && <span className="ml-2 text-red-700">({error})</span>}
               </div>
 
-              <Select value={sortBy} onValueChange={(v) => setSortBy(v as any)}>
-                <SelectTrigger className="w-56">
+              <Select value={filters.sort} onValueChange={sort => update({ sort: sort as TrackSortOption })}>
+                <SelectTrigger aria-label={t('filter.sortBy')} className="w-56">
                   <SelectValue placeholder={t('filter.sortBy')} />
                 </SelectTrigger>
                 <SelectContent>
@@ -143,9 +187,19 @@ export function FilterPage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {filteredTracks.map((track) => (
+                {visibleTracks.map((track) => (
                   <TrackCard key={track.id} track={track} showViewOnMap />
                 ))}
+              </div>
+            )}
+            {visibleTracks.length < filteredTracks.length && (
+              <div className="mt-6 text-center">
+                <button
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+                  onClick={() => update({ visible: filters.visible + PAGE_SIZE })}
+                >
+                  {t('filter.showMore')} ({visibleTracks.length} / {filteredTracks.length})
+                </button>
               </div>
             )}
           </div>
