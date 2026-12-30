@@ -1,4 +1,4 @@
-import { apiGet, apiPostJson, apiPostRaw, resolveApiUrl } from './client';
+import { apiGet, apiPostJson, apiPostRaw } from './client';
 
 export type DifficultyCompared = 'Easier' | 'As Expected' | 'Harder';
 export type TerrainType = 'Forest' | 'Coastal' | 'Bog' | 'Mixed' | 'Urban' | 'Mountain';
@@ -54,7 +54,7 @@ export async function uploadImage(file: File): Promise<string> {
     buf,
     file.type || 'image/jpeg'
   );
-  return resolveApiUrl(res.url);
+  return res.url;
 }
 
 export async function createReview(body: {
@@ -69,9 +69,11 @@ export async function createReview(body: {
   accessibility?: Accessibility | null;
   best_season?: BestSeason | null;
   images?: string[];
+  website?: string;
 }): Promise<{
-  review: ReviewRecord;
-  track: { id: string; avg_rating: number | null; review_count: number; cover_image_url: string | null };
+  status: 'pending' | 'approved';
+  review: ReviewRecord | null;
+  track: { id: string; avg_rating: number | null; review_count: number; cover_image_url: string | null } | null;
 }> {
   return apiPostJson('/api/reviews', body);
 }

@@ -17,10 +17,25 @@ export function detectImage(bytes: Buffer) {
   return null;
 }
 
-export async function storeImage(bytes: Buffer, image: NonNullable<ReturnType<typeof detectImage>>) {
+function storageConfig() {
   const project = process.env.SUPABASE_URL?.trim();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   const bucket = process.env.SUPABASE_STORAGE_BUCKET?.trim() || 'review-images';
+  return { project, key, bucket };
+}
+
+export function isReviewImage(value: string) {
+  const { project, key, bucket } = storageConfig();
+  if (project && key) {
+    const prefix = new URL(`/storage/v1/object/public/${encodeURIComponent(bucket)}/`, project).href;
+    return value.startsWith(prefix) && /^[\w-]+\.(jpg|jpeg|png|webp)$/i.test(value.slice(prefix.length));
+  }
+  return process.env.NODE_ENV !== 'production' &&
+    /^\/uploads\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\.(jpg|png|webp)$/i.test(value);
+}
+
+export async function storeImage(bytes: Buffer, image: NonNullable<ReturnType<typeof detectImage>>) {
+  const { project, key, bucket } = storageConfig();
   const filename = `${randomUUID()}.${image.extension}`;
 
   if (!project || !key) {

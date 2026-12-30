@@ -1,3 +1,5 @@
+import { moderation } from '../moderation.js';
+import { isReviewImage } from '../storage.js';
 import { memberIdsSql } from '../trackQueries.js';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -31,6 +33,7 @@ reviewsRouter.get('/', asyncHandler(async (req, res) => {
   const isRandom = String(random || '').toLowerCase() === 'true' || String(random || '') === '1';
   const lim = limit ?? 50;
 
+  const { publicReviews } = await moderation();
   const where: string[] = [];
   const params: any[] = [];
   let idx = 1;
@@ -62,7 +65,7 @@ reviewsRouter.get('/', asyncHandler(async (req, res) => {
       best_season,
       images,
       created_at
-    FROM reviews
+    FROM ${publicReviews} r
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ORDER BY ${isRandom ? 'random()' : 'created_at DESC'}
     LIMIT $${idx}
@@ -74,10 +77,11 @@ reviewsRouter.get('/', asyncHandler(async (req, res) => {
 
 // Aggregated filter data from reviews
 reviewsRouter.get('/filter-stats', asyncHandler(async (_req, res) => {
+  const { publicReviews } = await moderation();
   // Get terrain type counts
   const terrainRows = await query(`
     SELECT terrain_type, COUNT(DISTINCT track_id)::int AS count
-    FROM reviews
+    FROM ${publicReviews} r
     WHERE terrain_type IS NOT NULL
     GROUP BY terrain_type
   `);
@@ -85,7 +89,7 @@ reviewsRouter.get('/filter-stats', asyncHandler(async (_req, res) => {
   // Get trail surface counts
   const surfaceRows = await query(`
     SELECT trail_surface, COUNT(DISTINCT track_id)::int AS count
-    FROM reviews
+    FROM ${publicReviews} r
     WHERE trail_surface IS NOT NULL
     GROUP BY trail_surface
   `);
@@ -93,7 +97,7 @@ reviewsRouter.get('/filter-stats', asyncHandler(async (_req, res) => {
   // Get accessibility counts
   const accessRows = await query(`
     SELECT accessibility, COUNT(DISTINCT track_id)::int AS count
-    FROM reviews
+    FROM ${publicReviews} r
     WHERE accessibility IS NOT NULL
     GROUP BY accessibility
   `);
@@ -101,7 +105,7 @@ reviewsRouter.get('/filter-stats', asyncHandler(async (_req, res) => {
   // Get best season counts
   const seasonRows = await query(`
     SELECT best_season, COUNT(DISTINCT track_id)::int AS count
-    FROM reviews
+    FROM ${publicReviews} r
     WHERE best_season IS NOT NULL
     GROUP BY best_season
   `);
@@ -137,12 +141,13 @@ reviewsRouter.get('/filter-stats', asyncHandler(async (_req, res) => {
 
 // Overall stats for Home page
 reviewsRouter.get('/stats', asyncHandler(async (_req, res) => {
+  const { publicReviews } = await moderation();
   const [row] = await query(
     `
     SELECT
       COUNT(*)::int AS review_count,
       CASE WHEN COUNT(*) = 0 THEN NULL ELSE ROUND(AVG(rating)::numeric, 2)::float8 END AS avg_rating
-    FROM reviews
+    FROM ${publicReviews} r
     `,
   );
   res.json(row ?? { review_count: 0, avg_rating: null });
@@ -150,18 +155,23 @@ reviewsRouter.get('/stats', asyncHandler(async (_req, res) => {
 
 // POST /api/reviews - create a new review
 reviewsRouter.post('/', asyncHandler(async (req, res) => {
+  if (req.body?.website) {
+    res.status(201).json({ review: null, track: null, status: 'approved' });
+    return;
+  }
+
   const schema = z.object({
     track_id: z.string().uuid(),
-    user_name: z.string().min(1).max(80),
+    user_name: z.string().trim().min(1).max(80),
     rating: z.number().int().min(1).max(5),
-    comment: z.string().min(1).max(4000),
+    comment: z.string().trim().min(1).max(4000),
     difficulty: difficultySchema.optional().nullable(),
-    conditions: z.string().max(200).optional().nullable(),
+    conditions: z.string().trim().max(200).optional().nullable(),
     terrain_type: terrainTypeSchema.optional().nullable(),
     trail_surface: trailSurfaceSchema.optional().nullable(),
     accessibility: accessibilitySchema.optional().nullable(),
     best_season: bestSeasonSchema.optional().nullable(),
-    images: z.array(z.string().min(1)).max(10).optional().default([]),
+    images: z.array(z.string().trim().refine(isReviewImage)).max(5).optional().default([]),
   });
 
   const parsed = schema.safeParse(req.body);
@@ -172,22 +182,20 @@ reviewsRouter.post('/', asyncHandler(async (req, res) => {
 
   const b = parsed.data;
 
-  // Insert review
+  const { hasStatus, status, publicReviews } = await moderation();
   const [review] = await query(
     `
-    INSERT INTO reviews (track_id, user_name, rating, comment, difficulty, conditions, terrain_type, trail_surface, accessibility, best_season, images)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    INSERT INTO reviews (track_id, user_name, rating, comment, difficulty, conditions, terrain_type, trail_surface, accessibility, best_season, images${hasStatus ? ', status' : ''})
+    SELECT id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11${hasStatus ? ', $12' : ''}
+    FROM tracks WHERE id = $1
     RETURNING id, track_id, user_name, rating, comment, difficulty, conditions, terrain_type, trail_surface, accessibility, best_season, images, created_at
     `,
-    [b.track_id, b.user_name, b.rating, b.comment, b.difficulty ?? null, b.conditions ?? null, b.terrain_type ?? null, b.trail_surface ?? null, b.accessibility ?? null, b.best_season ?? null, b.images],
+    [b.track_id, b.user_name, b.rating, b.comment, b.difficulty ?? null, b.conditions ?? null, b.terrain_type ?? null, b.trail_surface ?? null, b.accessibility ?? null, b.best_season ?? null, b.images, ...(hasStatus ? [status] : [])],
   );
 
-  // Update cover image for the track when photos exist
-  if (b.images.length > 0) {
-    await query(
-      `UPDATE tracks SET cover_image_url = $1 WHERE id = $2`,
-      [b.images[0], b.track_id],
-    );
+  if (!review) {
+    res.status(404).json({ error: 'Track not found' });
+    return;
   }
 
   // Return updated track stats for immediate UI refresh if needed
@@ -199,12 +207,12 @@ reviewsRouter.post('/', asyncHandler(async (req, res) => {
       COUNT(r.*)::int AS review_count,
       t.cover_image_url
     FROM tracks t
-    LEFT JOIN reviews r ON r.track_id = t.id
+    LEFT JOIN ${publicReviews} r ON r.track_id = t.id
     WHERE t.id = $1
     GROUP BY t.id
     `,
     [b.track_id],
   );
 
-  res.status(201).json({ review, track: stats });
+  res.status(201).json({ review, track: stats, status });
 }));

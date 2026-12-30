@@ -1,4 +1,5 @@
-import { listTracksSql, trackDetailSql, previewSql } from '../trackQueries.js';
+import { moderation } from '../moderation.js';
+import { tracksSql, previewSql } from '../trackQueries.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../db.js';
@@ -75,7 +76,7 @@ function geometryToSvg(geometry: any, opts?: { width?: number; height?: number }
       const d = l
         .map((pt, i) => {
           const [px, py] = mapPoint(pt);
-          return `${i === 0 ? 'M' : 'L'}${px.toFixed(2)} ${py.toFixed(2)}`;
+          return `${i === 0 ? 'M' : 'L'}${px.toFixed(1)} ${py.toFixed(1)}`;
         })
         .join(' ');
       return `<path d="${d}" fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -103,7 +104,7 @@ tracksRouter.get('/:id/preview.svg', asyncHandler(async (req, res) => {
 }));
 
 tracksRouter.get('/', asyncHandler(async (_req, res) => {
-  const rows = await query(listTracksSql);
+  const rows = await query(tracksSql(false, (await moderation()).publicReviews));
 
   // Keep backwards compatibility: many front-end components expect `image_url`
   const out = rows.map((r: any) => ({ ...r, image_url: r.display_image_url }));
@@ -111,7 +112,7 @@ tracksRouter.get('/', asyncHandler(async (_req, res) => {
 }));
 
 tracksRouter.get('/:id', asyncHandler(async (req, res) => {
-  const [row] = await query(trackDetailSql, [req.params.id]);
+  const [row] = await query(tracksSql(true, (await moderation()).publicReviews), [req.params.id]);
 
   if (!row) return res.status(404).json({ error: 'Not found' });
 

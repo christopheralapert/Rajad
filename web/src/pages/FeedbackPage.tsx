@@ -158,13 +158,15 @@ export function FeedbackPage() {
     const trackId = selectedTrackId;
 
     try {
+      const website = String(new FormData(e.currentTarget).get('website') ?? '');
       const uploaded: string[] = [];
-      for (const img of images) {
+      for (const img of website ? [] : images) {
         const url = await uploadImage(img.file);
         uploaded.push(url);
       }
 
-      await createReview({
+      const { status } = await createReview({
+        website,
         track_id: trackId,
         user_name: userName.trim(),
         rating,
@@ -193,7 +195,7 @@ export function FeedbackPage() {
       invalidateTracks();
       invalidateTrack(trackId);
 
-      toast.success(t('feedback.thanks'));
+      toast.success(t(status === 'pending' ? 'feedback.pending' : 'feedback.thanks'));
     } catch (err) {
       setSubmitError(apiErrorKey(err, 'feedback.submitError'));
     } finally {
@@ -222,6 +224,7 @@ export function FeedbackPage() {
               </h2>
 
               <form onSubmit={handleSubmit} aria-busy={sending}>
+                <input hidden aria-hidden="true" tabIndex={-1} name="website" autoComplete="off" />
                 <fieldset disabled={sending} className="min-w-0 space-y-4 [&_label]:mb-1.5">
                   <div>
                     <Label htmlFor="track">{t('feedback.trail')} *</Label>

@@ -7,21 +7,24 @@ export const memberIdsSql = `
   WHERE ${groupKey} = (SELECT ${groupKey} FROM tracks WHERE id = $1)
 `;
 
-function geometrySql(memberFilter: string) {
-  return `ST_AsGeoJSON(
+function geometrySql(memberFilter: string, preview = false) {
+  const geometry = `
     CASE WHEN starts_with(t.source_id, 'poi_rmk_matkatee_j:') THEN (
       SELECT ST_CollectionExtract(ST_Collect(geom ORDER BY id::text), 2)
       FROM tracks WHERE ${memberFilter}
     ) ELSE t.geom END
-  )::json AS geometry_geojson`;
+  `;
+  return preview
+    ? `ST_AsGeoJSON(ST_Simplify(${geometry}, 0.0005, true))::json AS geometry_geojson`
+    : `ST_AsGeoJSON(ST_SimplifyPreserveTopology(${geometry}, 0.00003), 5)::json AS geometry_geojson`;
 }
 
 export const previewSql = `
-  SELECT ${geometrySql(`id IN (${memberIdsSql})`)}
+  SELECT ${geometrySql(`id IN (${memberIdsSql})`, true)}
   FROM tracks t WHERE t.id = $1
 `;
 
-function tracksSql(detail: boolean) {
+export function tracksSql(detail: boolean, publicReviews: string) {
   return `
     WITH members AS (
       SELECT id, ${groupKey} AS group_key, length_km, featured, cover_image_url,
@@ -54,8 +57,7 @@ function tracksSql(detail: boolean) {
       g.counties_et, g.counties_en, g.segment_count, g.source_url,
       t.description_et, t.description_en, g.length_km, t.duration,
       t.difficulty, t.steepness, t.environment, g.image_url, g.cover_image_url,
-      COALESCE(CASE WHEN g.segment_count > 1 THEN s.latest_image END,
-        g.cover_image_url, s.latest_image, g.image_url,
+      COALESCE(g.cover_image_url, s.latest_image, g.image_url,
         '/api/tracks/' || t.id::text || '/preview.svg') AS display_image_url,
       t.elevation_m::float8 AS elevation_m, t.highlights_et, t.highlights_en,
       ST_Y(t.start_point) AS start_lat, ST_X(t.start_point) AS start_lng,
@@ -68,11 +70,8 @@ function tracksSql(detail: boolean) {
       SELECT round(avg(rating)::numeric, 2)::float8 AS avg_rating, count(*)::int AS review_count,
         (array_agg(images[1] ORDER BY created_at DESC, id)
           FILTER (WHERE images[1] IS NOT NULL))[1] AS latest_image
-      FROM reviews WHERE track_id = ANY(g.ids)
+      FROM ${publicReviews} r WHERE track_id = ANY(g.ids)
     ) s
     ORDER BY t.name_et, t.id
   `;
 }
-
-export const listTracksSql = tracksSql(false);
-export const trackDetailSql = tracksSql(true);

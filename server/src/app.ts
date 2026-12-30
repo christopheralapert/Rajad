@@ -1,4 +1,7 @@
 import express, { type ErrorRequestHandler } from 'express';
+import helmet from 'helmet';
+import compression from 'compression';
+import { rateLimit } from 'express-rate-limit';
 import cors from 'cors';
 import morgan from 'morgan';
 import 'dotenv/config';
@@ -12,14 +15,32 @@ import { reviewsRouter } from './routes/reviews.js';
 
 export const app = express();
 
-app.use(morgan('dev'));
+app.set('trust proxy', 1);
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(compression());
+if (process.env.NODE_ENV === 'production') app.use(morgan('combined'));
 app.use(
   cors({
     origin: (process.env.CORS_ORIGIN ?? 'http://localhost:3000').split(',').map((s) => s.trim()),
-    credentials: true,
+    credentials: false,
   }),
 );
 
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true });
+});
+
+function limitRequests(limit: number, minutes: number) {
+  return rateLimit({
+    limit,
+    windowMs: minutes * 60_000,
+    message: { error: 'Too many requests' },
+  });
+}
+
+app.use('/api', limitRequests(300, 1));
+app.post('/api/reviews', limitRequests(5, 10));
+app.post('/api/uploads', limitRequests(20, 10));
 app.use('/api/uploads', uploadsRouter);
 
 // JSON endpoints (reviews, etc.)
@@ -29,10 +50,6 @@ app.use(express.json({ limit: '2mb' }));
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadsDir = path.resolve(__dirname, '../uploads');
 app.use('/uploads', express.static(uploadsDir, { maxAge: '7d', immutable: false }));
-
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true });
-});
 
 app.use('/api/tracks', tracksRouter);
 app.use('/api/reviews', reviewsRouter);
