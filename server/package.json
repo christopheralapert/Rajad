@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
+    "test": "node --import tsx --test test/*.test.mjs",
     "build": "tsc -p tsconfig.json && node ./scripts/copy-non-ts.mjs",
     "db:init": "node ./scripts/db-init.mjs",
     "import:osm:overpass": "node ./scripts/import-osm-overpass.mjs",

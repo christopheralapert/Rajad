@@ -7,21 +7,24 @@ export const memberIdsSql = `
   WHERE ${groupKey} = (SELECT ${groupKey} FROM tracks WHERE id = $1)
 `;
 
-function geometrySql(memberFilter: string, preview = false) {
-  const geometry = `
+function geometrySql(memberFilter: string) {
+  return `
     CASE WHEN starts_with(t.source_id, 'poi_rmk_matkatee_j:') THEN (
       SELECT ST_CollectionExtract(ST_Collect(geom ORDER BY id::text), 2)
       FROM tracks WHERE ${memberFilter}
     ) ELSE t.geom END
   `;
-  return preview
-    ? `ST_AsGeoJSON(ST_Simplify(${geometry}, 0.0005, true))::json AS geometry_geojson`
-    : `ST_AsGeoJSON(ST_SimplifyPreserveTopology(${geometry}, 0.00003), 5)::json AS geometry_geojson`;
 }
 
+// Scale the tolerance to the trail so that short trails keep their shape.
 export const previewSql = `
-  SELECT ${geometrySql(`id IN (${memberIdsSql})`, true)}
-  FROM tracks t WHERE t.id = $1
+  SELECT ST_AsGeoJSON(ST_Simplify(geometry,
+    GREATEST(ST_XMax(geometry) - ST_XMin(geometry), ST_YMax(geometry) - ST_YMin(geometry)) / 500,
+    true))::json AS geometry_geojson
+  FROM (
+    SELECT ${geometrySql(`id IN (${memberIdsSql})`)} AS geometry
+    FROM tracks t WHERE t.id = $1
+  ) trail
 `;
 
 export function tracksSql(detail: boolean, publicReviews: string) {
@@ -62,7 +65,8 @@ export function tracksSql(detail: boolean, publicReviews: string) {
       t.elevation_m::float8 AS elevation_m, t.highlights_et, t.highlights_en,
       ST_Y(t.start_point) AS start_lat, ST_X(t.start_point) AS start_lng,
       g.featured, s.avg_rating, s.review_count
-      ${detail ? `, ${geometrySql('id = ANY(g.ids)')}` : ''}
+      ${detail ? `, ST_AsGeoJSON(ST_SimplifyPreserveTopology(
+        ${geometrySql('id = ANY(g.ids)')}, 0.00003), 5)::json AS geometry_geojson` : ''}
     FROM grouped g
     JOIN tracks t ON t.id = g.id
     JOIN localized m ON m.id = g.id
