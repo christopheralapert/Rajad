@@ -27,16 +27,22 @@ export const previewSql = `
   ) trail
 `;
 
-const municipality = "COALESCE(NULLIF(municipality_et, ''), NULLIF(raw_props->>'mk', ''))";
+export function locationSql(kind: 'county' | 'municipality') {
+  const values = ['county_et', "raw_props->>'ov'", 'municipality_et', "raw_props->>'mk'"];
+  const operator = kind === 'county' ? 'LIKE' : 'NOT LIKE';
+  return `COALESCE(${values.map(value =>
+    `CASE WHEN NULLIF(trim(${value}), '') ${operator} '% maakond' THEN trim(${value}) END`
+  ).join(', ')})`;
+}
 
 export function tracksSql(detail: boolean, publicReviews: string) {
   return `
     WITH members AS (
       SELECT id, ${groupKey} AS group_key, length_km, featured, cover_image_url,
-        NULLIF(image_url, '/api/tracks/' || id::text || '/preview.svg') AS image_url,
-        -- Trails crossing municipalities carry the county name in the municipality field.
-        COALESCE(NULLIF(county_et, ''), NULLIF(raw_props->>'ov', ''), substring(${municipality} FROM '.* maakond$')) AS county,
-        CASE WHEN ${municipality} NOT LIKE '% maakond' THEN ${municipality} END AS municipality,
+        NULLIF(NULLIF(image_url, '/api/tracks/' || id::text || '/preview.svg'),
+          '/api/tracks/' || id::text || '/preview.svg?v=2') AS image_url,
+        ${locationSql('county')} AS county,
+        ${locationSql('municipality')} AS municipality,
         CASE WHEN raw_props->>'url' ~* '^https?://' THEN raw_props->>'url' END AS source_url
       FROM tracks
       ${detail ? `WHERE id IN (${memberIdsSql})` : ''}
@@ -64,7 +70,7 @@ export function tracksSql(detail: boolean, publicReviews: string) {
       t.description_et, t.description_en, g.length_km, t.duration,
       t.difficulty, t.steepness, t.environment, g.image_url, g.cover_image_url,
       COALESCE(g.cover_image_url, s.latest_image, g.image_url,
-        '/api/tracks/' || t.id::text || '/preview.svg') AS display_image_url,
+        '/api/tracks/' || t.id::text || '/preview.svg?v=2') AS display_image_url,
       t.elevation_m::float8 AS elevation_m, t.highlights_et, t.highlights_en,
       ST_Y(t.start_point) AS start_lat, ST_X(t.start_point) AS start_lng,
       g.featured, s.avg_rating, s.review_count

@@ -112,179 +112,215 @@ function stableId(typename, feature) {
   return `${typename}:${h}`;
 }
 
-if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL is not set.');
-  process.exit(1);
+function prepare(layer, feature) {
+  const props = feature?.properties;
+  const geometry = feature?.geometry;
+  const lines = geometry?.type === 'MultiLineString' ? geometry.coordinates
+    : geometry?.type === 'LineString' ? [geometry.coordinates] : [];
+  if (!props || typeof props !== 'object' || Array.isArray(props) ||
+      !Array.isArray(lines) || !lines.length || !lines.every(line =>
+        Array.isArray(line) && line.length >= 2 && line.every(point =>
+          Array.isArray(point) && point.length >= 2 && point.every(Number.isFinite)))) {
+    throw new Error('Invalid feature');
+  }
+
+  const source_id = stableId(layer, feature);
+  const name_et = String(pick(props, ['nimi', 'NIMI', 'name', 'NAME']) ?? source_id);
+  const places = [
+    pick(props, ['ov', 'OV']), pick(props, ['mk', 'MK']),
+    pick(props, ['maakond', 'MAAKOND']), pick(props, ['omavalitsus', 'OMAVALITSUS']),
+  ].filter(Boolean).map(value => value.trim());
+  const county_et = places.find(value => value.endsWith(' maakond'));
+  const municipality_et = places.find(value => !value.endsWith(' maakond'));
+  const county_en = county_et?.replace(/ maakond$/, ' County');
+  const municipality_en = municipality_et?.replace(/ vald$/, ' Parish').replace(/ linn$/, '');
+  const srid = detectInputSrid(geometry);
+  return {
+    source_id, name_et,
+    name_en: String(pick(props, ['name_en', 'NAME_EN', 'nimi_en', 'NIMI_EN']) ?? name_et),
+    county_et, county_en, municipality_et, municipality_en,
+    location_et: [municipality_et, county_et].filter(Boolean).join(', ') || null,
+    location_en: [municipality_en, county_en].filter(Boolean).join(', ') || null,
+    description_et: pick(props, ['kirjeldus', 'KIRJELDUS', 'info', 'INFO']),
+    raw_props: { ...props, typename: layer, url: pick(props, ['url', 'URL']) },
+    geometry: srid === 4326 ? normalizeAxisOrder4326(geometry) : geometry, srid,
+  };
 }
 
-const client = new Client({ connectionString: process.env.DATABASE_URL });
-await client.connect();
-
-try {
-  console.log(`Importing from WFS: ${WFS_ENDPOINT}`);
-  console.log(`TypeNames: ${TYPE_NAMES.join(', ')}`);
-
-  for (const typename of TYPE_NAMES) {
-    console.log(`\n==> ${typename}`);
-
-    let startIndex = 0;
-    let total = 0;
-
-    try {
-      while (true) {
-        const url = new URL(WFS_ENDPOINT);
-        url.searchParams.set('service', 'WFS');
-        url.searchParams.set('version', '2.0.0');
-        url.searchParams.set('request', 'GetFeature');
-        url.searchParams.set('typeNames', typename);
-        // Requesting EPSG:4326 is convenient for GeoJSON, but some layers may still
-        // respond in EPSG:3301. We detect and transform on insert.
-        url.searchParams.set('srsName', process.env.MAAAMET_SRS || 'EPSG:3301');
-        url.searchParams.set('outputFormat', OUTPUT_FORMAT);
-        url.searchParams.set('count', String(PAGE_SIZE));
-        url.searchParams.set('startIndex', String(startIndex));
-
-        const resp = await fetch(url.toString(), { headers: { 'User-Agent': 'rajad-webapp/1.0' } });
-        if (!resp.ok) {
-          throw new Error(`WFS request failed (${resp.status}): ${resp.statusText}`);
-        }
-
-        const data = await resp.json();
-        const features = Array.isArray(data?.features) ? data.features : [];
-        if (!features.length) break;
-
-        for (const f of features) {
-          const props = f?.properties || {};
-          const sourceId = stableId(typename, f);
-
-          const nameEt = String(pick(props, ['nimi', 'NIMI', 'name', 'NAME']) || sourceId);
-          const nameEn = String(pick(props, ['name_en', 'NAME_EN', 'nimi_en', 'NIMI_EN']) || nameEt);
-
-          const maakond = pick(props, ['ov', 'OV', 'maakond', 'MAAKOND']);
-          const omavalitsus = pick(props, ['mk', 'MK', 'omavalitsus', 'OMAVALITSUS']);
-          const countyEn = maakond?.replace(/ maakond$/, ' County');
-          const municipalityEn = omavalitsus?.replace(/ vald$/, ' Parish').replace(/ linn$/, '');
-          const locationEt = [omavalitsus, maakond].filter(Boolean).join(', ') || null;
-          const locationEn = [municipalityEn, countyEn].filter(Boolean).join(', ') || null;
-          const sourceUrl = pick(props, ['url', 'URL']);
-
-          const descriptionEt = pick(props, ['kirjeldus', 'KIRJELDUS', 'info', 'INFO']);
-          const descriptionEn = null;
-
-          const fixedGeometry = (() => {
-            const g = f?.geometry ?? null;
-            if (!g) return null;
-            const srid = detectInputSrid(g);
-            if (srid === 4326) return normalizeAxisOrder4326(g);
-            return g;
-          })();
-
-          const geomJson = fixedGeometry ? JSON.stringify(fixedGeometry) : null;
-          const inputSrid = detectInputSrid(fixedGeometry);
-          const rawProps = JSON.stringify({ typename, ...props, url: sourceUrl ?? null });
-
-          await client.query(
-          `
-          WITH g AS (
-            SELECT
-              CASE WHEN $13::text IS NULL THEN NULL
-                ELSE ST_CollectionExtract(
-                  ST_MakeValid(
-                    ST_SetSRID(ST_GeomFromGeoJSON($13::text), $14::int)
-                  ),
-                  2
-                )
-              END AS g_in
-          )
-          INSERT INTO tracks (
-            source,
-            source_id,
-            name_et,
-            name_en,
-            county_et,
-            county_en,
-            municipality_et,
-            municipality_en,
-            location_et,
-            location_en,
-            description_et,
-            description_en,
-            length_km,
-            start_point,
-            geom,
-            raw_props
-          )
-          SELECT
-            $1,
-            $2,
-            $3,
-            $4,
-            $5,
-            $6,
-            $7,
-            $8,
-            $9,
-            $10,
-            $11,
-            $12,
-            CASE WHEN g_in IS NULL THEN NULL ELSE ROUND((ST_Length(ST_Transform(g_in, 4326)::geography) / 1000)::numeric, 2) END,
-            CASE WHEN g_in IS NULL THEN NULL ELSE ST_StartPoint(ST_GeometryN(ST_LineMerge(ST_Transform(g_in, 4326)), 1)) END,
-            CASE WHEN g_in IS NULL THEN NULL ELSE ST_Transform(g_in, 4326) END,
-            $15::jsonb
-          FROM g
-          ON CONFLICT (source, source_id)
-          DO UPDATE SET
-            name_et = EXCLUDED.name_et,
-            name_en = EXCLUDED.name_en,
-            county_et = EXCLUDED.county_et,
-            county_en = EXCLUDED.county_en,
-            municipality_et = EXCLUDED.municipality_et,
-            municipality_en = EXCLUDED.municipality_en,
-            location_et = EXCLUDED.location_et,
-            location_en = EXCLUDED.location_en,
-            description_et = EXCLUDED.description_et,
-            description_en = EXCLUDED.description_en,
-            length_km = EXCLUDED.length_km,
-            start_point = EXCLUDED.start_point,
-            geom = EXCLUDED.geom,
-            raw_props = EXCLUDED.raw_props;
-          `,
-          [
-            'maaamet_poi_wfs',
-            sourceId,
-            nameEt,
-            nameEn,
-            maakond ?? null,
-            countyEn ?? null,
-            omavalitsus ?? null,
-            municipalityEn ?? null,
-            locationEt,
-            locationEn,
-            descriptionEt,
-            descriptionEn,
-            geomJson,
-            inputSrid,
-            rawProps,
-          ],
-          );
-          total += 1;
-        }
-
-        startIndex += features.length;
-        console.log(`  +${features.length} (total ${total})`);
-
-        // If the server returns fewer than requested, we likely reached the end.
-        if (features.length < PAGE_SIZE) break;
+async function download(layer) {
+  const rows = new Map();
+  let expected;
+  for (;;) {
+    const url = new URL(WFS_ENDPOINT);
+    const params = {
+      service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: layer,
+      srsName: process.env.MAAAMET_SRS || 'EPSG:3301', outputFormat: OUTPUT_FORMAT,
+      count: String(PAGE_SIZE), startIndex: String(rows.size),
+    };
+    for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+    const response = await fetch(url, {
+      headers: { 'User-Agent': 'rajad-webapp/1.0' }, signal: AbortSignal.timeout(120000),
+    });
+    if (!response.ok) throw new Error('WFS request failed');
+    const data = await response.json();
+    if (!Array.isArray(data.features)) throw new Error('Missing features');
+    const count = data.numberMatched ?? data.totalFeatures;
+    if (count != null && count !== 'unknown') {
+      if (!Number.isSafeInteger(+count) || (expected != null && expected !== +count)) {
+        throw new Error('Invalid WFS count');
       }
+      expected = +count;
+    }
+    for (const feature of data.features) {
+      const row = prepare(layer, feature);
+      if (rows.has(row.source_id)) throw new Error('Duplicate source ID');
+      rows.set(row.source_id, row);
+    }
+    if (!data.features.length || rows.size === expected ||
+        (expected == null && data.features.length < PAGE_SIZE)) break;
+    if (rows.size > expected) throw new Error('Excess features');
+  }
+  if (!rows.size || (expected != null && rows.size !== expected)) throw new Error('Incomplete layer');
+  return [...rows.values()];
+}
 
-      console.log(`  ✅ Imported ${total} feature(s) from ${typename}`);
-    } catch (err) {
-      console.error(`  ❌ Failed to import ${typename}:`, err?.message || err);
-      console.error('     (Tip: check the layer typeName and WFS endpoint in server/.env)');
+const source = 'maaamet_poi_wfs';
+const layerSql = `CASE WHEN strpos(source_id, ':') > 0 THEN split_part(source_id, ':', 1)
+  ELSE raw_props->>'typename' END`;
+const scope = `source = $1 AND ${layerSql} = ANY($2::text[])`;
+const fields = `source_id, name_et, name_en, county_et, county_en, municipality_et, municipality_en,
+  location_et, location_en, description_et, raw_props, geom, length_km, start_point`;
+function qualifiedFields(alias) {
+  return fields.split(',').map(field => alias + '.' + field.trim()).join(', ');
+}
+const incomingFields = qualifiedFields('i');
+
+async function stage(client, rows) {
+  for (let offset = 0; offset < rows.length; offset += 250) {
+    await client.query(`
+      WITH parsed AS MATERIALIZED (
+        SELECT f.*, ST_Transform(ST_CollectionExtract(ST_MakeValid(
+          ST_SetSRID(ST_Force2D(ST_GeomFromGeoJSON(geometry::text)), srid)), 2), 4326) AS g
+        FROM jsonb_to_recordset($1) AS f(
+          source_id text, name_et text, name_en text, county_et text, county_en text,
+          municipality_et text, municipality_en text, location_et text, location_en text,
+          description_et text, raw_props jsonb, geometry jsonb, srid int)
+      )
+      INSERT INTO incoming (${fields})
+      SELECT source_id, name_et, name_en, county_et, county_en, municipality_et, municipality_en,
+        location_et, location_en, description_et, raw_props, g,
+        round((ST_Length(g::geography) / 1000)::numeric, 2),
+        ST_StartPoint(ST_GeometryN(ST_LineMerge(g), 1))
+      FROM parsed
+    `, [JSON.stringify(rows.slice(offset, offset + 250))]);
+  }
+}
+
+async function reconcile(client, layers) {
+  // Prevent a concurrent review insertion racing the ON DELETE CASCADE check.
+  await client.query('LOCK TABLE tracks, reviews IN SHARE ROW EXCLUSIVE MODE');
+  const { rows } = await client.query(`
+    SELECT ${layerSql} AS layer, count(*)::int AS total FROM tracks WHERE ${scope} GROUP BY 1
+  `, [source, TYPE_NAMES]);
+  for (const { layer, total } of rows) {
+    if (layers.get(layer).length * 5 < total * 4) {
+      console.error(`${layer}: alla 80% (${layers.get(layer).length}/${total})`);
+      throw new Error('Too few rows');
     }
   }
 
-  console.log('\n✅ Import finished');
+  await client.query(`
+    CREATE TEMP TABLE incoming ON COMMIT DROP AS SELECT id, ${fields} FROM tracks WITH NO DATA;
+    ALTER TABLE incoming ADD PRIMARY KEY (source_id), ALTER geom SET NOT NULL,
+      ALTER start_point SET NOT NULL, ADD CHECK (NOT ST_IsEmpty(geom));
+  `);
+  for (const features of layers.values()) await stage(client, features);
+
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '_');
+  const backup = 'maintenance.tracks_before_import_' + stamp;
+  await client.query('CREATE SCHEMA IF NOT EXISTS maintenance');
+  await client.query(`CREATE TABLE ${backup} AS SELECT * FROM tracks WHERE ${scope}`, [source, TYPE_NAMES]);
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS maintenance.removed_stale_tracks AS SELECT * FROM tracks WITH NO DATA;
+    ALTER TABLE maintenance.removed_stale_tracks ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE ${backup} ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON maintenance.removed_stale_tracks, ${backup} FROM PUBLIC;
+
+    UPDATE incoming i SET id = b.id FROM ${backup} b WHERE i.source_id = b.source_id;
+    WITH old_rows AS (
+      SELECT id, ${layerSql} AS layer, NULLIF(trim(raw_props->>'poi_id'), '') AS poi FROM ${backup}
+    ), new_rows AS (
+      SELECT source_id, raw_props->>'typename' AS layer, NULLIF(trim(raw_props->>'poi_id'), '') AS poi FROM incoming
+    ), pairs AS (
+      SELECT layer, poi, min(id::text)::uuid AS id, min(source_id) AS source_id
+      FROM old_rows JOIN new_rows USING (layer, poi) GROUP BY layer, poi HAVING count(*) = 1
+    )
+    UPDATE incoming i SET id = p.id FROM pairs p
+    WHERE i.source_id = p.source_id AND i.id IS NULL
+      AND NOT EXISTS (SELECT FROM incoming exact WHERE exact.id = p.id);
+    CREATE UNIQUE INDEX ON incoming (id);
+  `);
+
+  const result = await client.query(`
+    WITH updated AS (
+      UPDATE tracks t SET (${fields}) = (${incomingFields})
+      FROM incoming i WHERE i.id = t.id AND ( ${incomingFields} ) IS DISTINCT FROM
+        (${qualifiedFields('t')})
+      RETURNING t.raw_props->>'typename' AS layer
+    ), inserted AS (
+      INSERT INTO tracks (source, ${fields})
+      SELECT $1, ${fields} FROM incoming WHERE id IS NULL RETURNING raw_props->>'typename' AS layer
+    ), stale AS (
+      SELECT b.id, ${layerSql} AS layer, EXISTS (SELECT FROM reviews r WHERE r.track_id = b.id) AS reviewed
+      FROM ${backup} b WHERE NOT EXISTS (SELECT FROM incoming i WHERE i.id = b.id)
+    ), removed AS (
+      DELETE FROM tracks t USING stale s WHERE t.id = s.id AND NOT s.reviewed RETURNING t.*
+    ), archived AS (
+      INSERT INTO maintenance.removed_stale_tracks SELECT * FROM removed RETURNING ${layerSql} AS layer
+    )
+    SELECT layer, count(*)::int AS total,
+      (SELECT count(*) FROM inserted WHERE inserted.layer = l.layer)::int AS inserted,
+      (SELECT count(*) FROM updated WHERE updated.layer = l.layer)::int AS updated,
+      (SELECT count(*) FROM archived WHERE archived.layer = l.layer)::int AS moved,
+      (SELECT count(*) FROM stale WHERE stale.layer = l.layer AND reviewed)::int AS kept
+    FROM (SELECT raw_props->>'typename' AS layer FROM incoming) l GROUP BY layer ORDER BY layer
+  `, [source]);
+  for (const { layer, total, inserted, updated, moved, kept } of result.rows) {
+    console.log(`${layer}: inserted=${inserted} updated=${updated} unchanged=${total - inserted - updated} moved to backup=${moved} kept because of reviews=${kept}`);
+  }
+}
+
+const args = process.argv.slice(2);
+const apply = args.length === 1 && args[0] === '--apply';
+let phase = 'seadistus';
+let client;
+let inTransaction = false;
+try {
+  if ((args.length && !apply) || !TYPE_NAMES.length || !Number.isSafeInteger(PAGE_SIZE) || PAGE_SIZE < 1) {
+    throw new Error('Invalid options');
+  }
+  const { databaseConfig, local } = await import('../src/databaseConfig.mjs');
+  console.log(`${local ? 'local' : 'remote'} — ${apply ? 'apply' : 'dry run'}`);
+  const layers = new Map();
+  for (const layer of new Set(TYPE_NAMES)) {
+    phase = 'WFS ' + layer;
+    layers.set(layer, await download(layer));
+  }
+  phase = 'andmebaasiühendus';
+  client = new Client({ ...databaseConfig, connectionTimeoutMillis: 90000 });
+  client.on('error', () => { process.exitCode = 1; });
+  await client.connect();
+  phase = 'tehing';
+  await client.query('BEGIN');
+  inTransaction = true;
+  await client.query('SET LOCAL row_security = off');
+  await reconcile(client, layers);
+  await client.query(apply ? 'COMMIT' : 'ROLLBACK');
+  console.log(apply ? 'Import salvestatud.' : 'Prooviimport lõpetatud, muudatused tagasi pööratud.');
+} catch {
+  if (inTransaction) await client.query('ROLLBACK').catch(() => {});
+  console.error(`Import ebaõnnestus (${phase}).`);
+  process.exitCode = 1;
 } finally {
-  await client.end();
+  if (client) await client.end().catch(() => { process.exitCode = 1; });
 }

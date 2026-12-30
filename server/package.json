@@ -11,6 +11,7 @@
     "db:init": "node ./scripts/db-init.mjs",
     "import:osm:overpass": "node ./scripts/import-osm-overpass.mjs",
     "import:maaamet:wfs": "node ./scripts/import-maaamet-wfs.mjs",
+    "import:maaamet:wfs:apply": "node ./scripts/import-maaamet-wfs.mjs --apply",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

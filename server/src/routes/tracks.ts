@@ -16,30 +16,30 @@ tracksRouter.param('id', (req, res, next) => {
   next();
 });
 
-function geometryToSvg(geometry: any, opts?: { width?: number; height?: number }) {
-  const width = opts?.width ?? 360;
-  const height = opts?.height ?? 180;
-  const padding = 12;
-
-  const lines: Array<Array<[number, number]>> = [];
-
-  if (geometry?.type === 'LineString' && Array.isArray(geometry.coordinates)) {
-    lines.push(geometry.coordinates as Array<[number, number]>);
-  } else if (geometry?.type === 'MultiLineString' && Array.isArray(geometry.coordinates)) {
-    for (const part of geometry.coordinates) {
-      if (Array.isArray(part)) lines.push(part as Array<[number, number]>);
-    }
-  }
-
+export function geometryToSvg(geometry: any, id: string) {
+  let seed = 0;
+  for (const char of id) seed = (Math.imul(seed, 31) + char.charCodeAt(0)) >>> 0;
+  const shift = seed % 50;
+  const bend = 22 + (seed >>> 8) % 26;
+  const contours = Array.from({ length: 10 }, (_, i) =>
+    `M-70 ${i * 29 - 42}c65 -${bend} 82 32 155 -3s99 -35 157 1s105 10 165 -9`
+  ).join('');
+  // Slice the decoration independently so even narrow panels show the whole route.
+  const background = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+    <linearGradient id="land" x2="1" y2="1"><stop stop-color="#f2f8e9"/><stop offset="1" stop-color="#cfe8d2"/></linearGradient>
+    <rect width="100%" height="100%" fill="url(#land)"/>
+    <svg viewBox="0 0 360 180" preserveAspectRatio="xMidYMid slice">
+      <path transform="translate(${shift} 0)" d="${contours}" fill="none" stroke="#659868" opacity=".21"/>
+    </svg>
+    <svg viewBox="0 0 360 180" preserveAspectRatio="xMidYMid meet">`;
+  const width = 360, height = 180, padding = 15;
+  const parts = geometry?.type === 'LineString' ? [geometry.coordinates]
+    : geometry?.type === 'MultiLineString' ? geometry.coordinates : [];
+  const lines: [number, number][][] = Array.isArray(parts)
+    ? parts.filter(line => Array.isArray(line) && line.length >= 2) : [];
   const pts = lines.flat();
   if (!pts.length) {
-    return (
-      `<?xml version="1.0" encoding="UTF-8"?>\n` +
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
-      `<rect width="100%" height="100%" fill="#f3f4f6"/>` +
-      `<text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="system-ui" font-size="12" fill="#6b7280">No geometry</text>` +
-      `</svg>`
-    );
+    return background + '<text x="180" y="94" text-anchor="middle" font-size="12" fill="#46634a">No geometry</text></svg></svg>';
   }
 
   let minX = Infinity,
@@ -52,12 +52,12 @@ function geometryToSvg(geometry: any, opts?: { width?: number; height?: number }
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;
   }
-  const dx = maxX - minX || 1;
-  const dy = maxY - minY || 1;
+  const dx = maxX - minX;
+  const dy = maxY - minY;
 
   const scaleX = (width - 2 * padding) / dx;
   const scaleY = (height - 2 * padding) / dy;
-  const scale = Math.min(scaleX, scaleY);
+  const scale = dx || dy ? Math.min(scaleX, scaleY) : 1;
 
   const drawnW = dx * scale;
   const drawnH = dy * scale;
@@ -70,26 +70,19 @@ function geometryToSvg(geometry: any, opts?: { width?: number; height?: number }
     return [px, py] as const;
   }
 
-  const paths = lines
-    .filter((l) => l.length >= 2)
-    .map((l) => {
-      const d = l
-        .map((pt, i) => {
-          const [px, py] = mapPoint(pt);
-          return `${i === 0 ? 'M' : 'L'}${px.toFixed(1)} ${py.toFixed(1)}`;
-        })
-        .join(' ');
-      return `<path d="${d}" fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
-    })
-    .join('');
-
-  return (
-    `<?xml version="1.0" encoding="UTF-8"?>\n` +
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
-    `<rect width="100%" height="100%" fill="#f3f4f6"/>` +
-    `<g>${paths}</g>` +
-    `</svg>`
-  );
+  const path = lines.map(line => line.map((pt, i) => {
+    const [x, y] = mapPoint(pt);
+    return `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+  }).join('')).join('');
+  const [x, y] = mapPoint(pts[0]);
+  return background + `
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <defs><path id="route" d="${path}"/></defs>
+      <use href="#route" stroke="white" stroke-width="6"/>
+      <use href="#route" stroke="#2563eb" stroke-width="3"/>
+    </g>
+    <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="#15803d" stroke="white" stroke-width="2"/>
+    </svg></svg>`;
 }
 
 tracksRouter.get('/:id/preview.svg', asyncHandler(async (req, res) => {
@@ -97,7 +90,7 @@ tracksRouter.get('/:id/preview.svg', asyncHandler(async (req, res) => {
 
   if (!row) return res.status(404).send('Not found');
 
-  const svg = geometryToSvg(row.geometry_geojson);
+  const svg = geometryToSvg(row.geometry_geojson, req.params.id);
   res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=86400');
   res.send(svg);

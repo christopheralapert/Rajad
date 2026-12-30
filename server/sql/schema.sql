@@ -67,7 +67,7 @@ BEGIN
   END IF;
 
   IF NEW.image_url IS NULL OR btrim(NEW.image_url) = '' THEN
-    NEW.image_url := '/api/tracks/' || NEW.id::text || '/preview.svg';
+    NEW.image_url := '/api/tracks/' || NEW.id::text || '/preview.svg?v=2';
   END IF;
 
   RETURN NEW;

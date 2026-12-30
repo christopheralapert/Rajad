@@ -39,12 +39,17 @@ npm ci
 
 Kopeeri [serveri näidis](server/.env.example) samasse kausta nimega `.env`. Kasuta `DATABASE_URL`-is kohaliku andmebaasi aadressi `127.0.0.1:5432`. Sea `DB_SSL=disable`, `PORT=3001` ja `CORS_ORIGIN=http://127.0.0.1:3000`. Jäta Supabase’i ühendus ja võti tühjaks.
 
-Kui andmebaas võtab ühendusi vastu, käivita serveri kaustas järgmised käsud. Tühja baasi täitmiseks käivita pärast `db:init` käsku `npm run import:maaamet:wfs`. Import vajab internetiühendust.
+Kui andmebaas võtab ühendusi vastu, käivita serveri kaustas järgmised käsud. Import vajab internetiühendust. Nii esmasel täitmisel kui ka kordusimpordil tee kõigepealt prooviimport. See kontrollib kõiki kihte, näitab iga kihi muudatuste arvu ja pöörab tehingu tagasi. Kontrolli tulemusi enne salvestamist.
 
 ```sh
 npm run db:init
+npm run import:maaamet:wfs
+# Alles pärast kontrollimist
+npm run import:maaamet:wfs -- --apply
 npm run dev
 ```
+
+Salvestamiseks sobib ka `npm run import:maaamet:wfs:apply`. Enne muutmist kopeeritakse kihtide senised read tabelisse `maintenance.tracks_before_import_<yyyymmdd_hhmmss>` (UTC). Allikast kadunud arvustusteta rajad liiguvad tabelisse `maintenance.removed_stale_tracks`. Arvustustega rajad jäävad alles. Kui mõne kihi päring nurjub, kiht on tühi või ridu on alla 80% senisest arvust, katkeb import muudatusi salvestamata.
 
 Teises terminalis alusta samuti juurkaustast. Jäta `VITE_API_BASE` kohalikus arenduses tühjaks, et Vite edastaks API päringud serverile.
 
