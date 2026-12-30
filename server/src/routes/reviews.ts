@@ -1,3 +1,4 @@
+import { memberIdsSql } from '../trackQueries.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../db.js';
@@ -35,8 +36,9 @@ reviewsRouter.get('/', asyncHandler(async (req, res) => {
   let idx = 1;
 
   if (trackId) {
-    where.push(`track_id = $${idx++}`);
+    where.push(`track_id IN (${memberIdsSql})`);
     params.push(trackId);
+    idx++;
   }
   if (rating) {
     where.push(`rating = $${idx++}`);

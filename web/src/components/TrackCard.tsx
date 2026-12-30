@@ -1,3 +1,4 @@
+import { TrackFacts } from './TrackFacts';
 import { TrackImage } from './TrackImage';
 import { MapPin, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -65,25 +66,12 @@ export function TrackCard({ track, showViewOnMap = false }: TrackCardProps) {
           {track.environment && (
             <span className="px-2 py-1 rounded text-xs bg-gray-100 text-gray-700">{t(`environment.${track.environment}`)}</span>
           )}
-          {track.county && (
-            <span className="px-2 py-1 rounded text-xs bg-gray-100 text-gray-700">{track.county}</span>
+          {(track.counties?.length || track.county) && (
+            <span className="px-2 py-1 rounded text-xs bg-gray-100 text-gray-700">{track.counties?.join(', ') || track.county}</span>
           )}
         </div>
 
-        <div className="grid grid-cols-3 gap-3 text-sm mb-4">
-          <div>
-            <div className="text-gray-500">{t('track.length')}</div>
-            <div>{track.length != null ? `${track.length} km` : '—'}</div>
-          </div>
-          <div>
-            <div className="text-gray-500">{t('track.duration')}</div>
-            <div>{track.duration ?? '—'}</div>
-          </div>
-          <div>
-            <div className="text-gray-500">{t('track.elevation')}</div>
-            <div>{track.elevation != null ? `${track.elevation} m` : '—'}</div>
-          </div>
-        </div>
+        <TrackFacts track={track} />
 
         {track.reviewCount > 0 && (
           <div className="border-t pt-3 mb-3">

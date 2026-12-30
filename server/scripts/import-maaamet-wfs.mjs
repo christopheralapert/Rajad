@@ -160,10 +160,13 @@ try {
           const nameEt = String(pick(props, ['nimi', 'NIMI', 'name', 'NAME']) || sourceId);
           const nameEn = String(pick(props, ['name_en', 'NAME_EN', 'nimi_en', 'NIMI_EN']) || nameEt);
 
-          const maakond = pick(props, ['maakond', 'MAAKOND']);
-          const omavalitsus = pick(props, ['omavalitsus', 'OMAVALITSUS']);
-          const locationEt = [maakond, omavalitsus].filter(Boolean).join(', ') || null;
-          const locationEn = locationEt; // No official EN fields in most POI layers
+          const maakond = pick(props, ['ov', 'OV', 'maakond', 'MAAKOND']);
+          const omavalitsus = pick(props, ['mk', 'MK', 'omavalitsus', 'OMAVALITSUS']);
+          const countyEn = maakond?.replace(/ maakond$/, ' County');
+          const municipalityEn = omavalitsus?.replace(/ vald$/, ' Parish').replace(/ linn$/, '');
+          const locationEt = [omavalitsus, maakond].filter(Boolean).join(', ') || null;
+          const locationEn = [municipalityEn, countyEn].filter(Boolean).join(', ') || null;
+          const sourceUrl = pick(props, ['url', 'URL']);
 
           const descriptionEt = pick(props, ['kirjeldus', 'KIRJELDUS', 'info', 'INFO']);
           const descriptionEn = null;
@@ -178,7 +181,7 @@ try {
 
           const geomJson = fixedGeometry ? JSON.stringify(fixedGeometry) : null;
           const inputSrid = detectInputSrid(fixedGeometry);
-          const rawProps = JSON.stringify({ typename, ...props });
+          const rawProps = JSON.stringify({ typename, ...props, url: sourceUrl ?? null });
 
           await client.query(
           `
@@ -252,9 +255,9 @@ try {
             nameEt,
             nameEn,
             maakond ?? null,
-            maakond ?? null,
+            countyEn ?? null,
             omavalitsus ?? null,
-            omavalitsus ?? null,
+            municipalityEn ?? null,
             locationEt,
             locationEn,
             descriptionEt,

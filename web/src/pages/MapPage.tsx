@@ -1,3 +1,4 @@
+import { TrackFacts } from '../components/TrackFacts';
 import { TrackImage } from '../components/TrackImage';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -291,7 +292,7 @@ export function MapPage() {
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return tracks;
-    return tracks.filter((tr) => [tr.name, tr.location, tr.county, tr.description].some((s) => (s ?? '').toLowerCase().includes(q)));
+    return tracks.filter((tr) => [tr.name, tr.location, tr.county, ...(tr.counties ?? []), tr.description].some((s) => (s ?? '').toLowerCase().includes(q)));
   }, [tracks, searchQuery]);
 
   const sortedTracks = useMemo(() => {
@@ -513,26 +514,7 @@ export function MapPage() {
                     <p className="mt-2 text-sm text-gray-600 line-clamp-2">{effectiveSelected.description}</p>
                   )}
 
-                  <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                    <div>
-                      <div className="text-gray-500 text-xs">{t('track.length')}</div>
-                      <div className="font-medium">{effectiveSelected.length != null ? `${effectiveSelected.length} km` : '—'}</div>
-                    </div>
-                    <div>
-                      <div className="text-gray-500 text-xs">{t('track.duration')}</div>
-                      <div className="font-medium">{effectiveSelected.duration ?? '—'}</div>
-                    </div>
-                    <div>
-                      <div className="text-gray-500 text-xs">{t('map.difficulty')}</div>
-                      <div className="font-medium">
-                        {effectiveSelected.difficulty ? t(`difficulty.${effectiveSelected.difficulty}`) : '—'}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-gray-500 text-xs">{t('track.elevation')}</div>
-                      <div className="font-medium">{effectiveSelected.elevation != null ? `${effectiveSelected.elevation} m` : '—'}</div>
-                    </div>
-                  </div>
+                  <TrackFacts track={effectiveSelected} map />
 
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     {effectiveSelected.difficulty && (

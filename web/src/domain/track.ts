@@ -10,6 +10,10 @@ export interface TrackRecord {
   source_id: string | null;
   name_et: string;
   name_en: string;
+  counties_et?: string[];
+  counties_en?: string[];
+  source_url?: string | null;
+  segment_count?: number;
   county_et: string | null;
   county_en: string | null;
   municipality_et: string | null;
@@ -43,6 +47,10 @@ export interface HikingTrackView {
   id: string;
   name: string;
   county: string;
+  counties?: string[];
+  sourceUrl?: string | null;
+  segmentCount?: number;
+  estimatedDurationMinutes?: number | null;
   municipality: string;
   location: string;
   length: number | null;
@@ -78,6 +86,10 @@ export function toTrackView(record: TrackRecord, lang: 'et' | 'en', apiBase = ''
     id: record.id,
     name,
     county,
+    counties: (isEn ? record.counties_en : record.counties_et) ?? (county ? [county] : []),
+    sourceUrl: record.source_url ?? null,
+    segmentCount: record.segment_count ?? 1,
+    estimatedDurationMinutes: estimatedDurationMinutes(record.length_km, record.duration),
     municipality,
     location,
     length: record.length_km,
@@ -99,4 +111,39 @@ export function toTrackView(record: TrackRecord, lang: 'et' | 'en', apiBase = ''
 export function toTrackViewDetail(record: TrackRecordDetail, lang: 'et' | 'en', apiBase = ''): HikingTrackView {
   const base = toTrackView(record, lang, apiBase);
   return { ...base, geometry: record.geometry_geojson };
+}
+
+export function estimatedDurationMinutes(lengthKm: number | null, duration?: string | null) {
+  if (duration?.trim() || lengthKm == null || lengthKm <= 0 || !Number.isFinite(lengthKm)) return null;
+  return Math.max(1, Math.round(lengthKm * 60 / 4));
+}
+
+export function estimateParts(minutes: number) {
+  if (minutes > 24 * 60) return { days: Math.ceil(minutes / (20 * 60 / 4)) };
+  return { hours: Math.floor(minutes / 60), minutes: minutes % 60 };
+}
+
+type Candidate = Pick<HikingTrackView, 'id' | 'county' | 'counties' | 'featured' | 'avgRating' | 'length' | 'sourceUrl'>;
+
+export function selectFeaturedTracks<T extends Candidate>(tracks: readonly T[]): T[] {
+  const ranked = [...tracks].sort((a, b) =>
+    (b.avgRating ?? 0) - (a.avgRating ?? 0) || a.id.localeCompare(b.id, 'en')
+  );
+  const featured = ranked.filter(track => track.featured);
+  const best = ranked.find(track => !track.featured && track.avgRating != null);
+  const dayHikes = ranked.filter(track =>
+    track.sourceUrl && track.length != null && track.length >= 3 && track.length <= 15
+  );
+  const candidates = [...new Set([...featured, ...(best ? [best] : []), ...dayHikes, ...ranked])];
+  const selected: T[] = [];
+  const used = new Set<string>();
+  for (const track of candidates) {
+    const counties = track.counties?.length ? track.counties : [track.county];
+    if (counties.some(county => used.has(county))) continue;
+    selected.push(track);
+    counties.forEach(county => used.add(county));
+    if (selected.length === 3) return selected;
+  }
+  // Fill the grid even when fewer than three counties are available.
+  return [...new Set([...selected, ...candidates])].slice(0, 3);
 }

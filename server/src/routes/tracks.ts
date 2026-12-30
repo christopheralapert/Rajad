@@ -1,3 +1,4 @@
+import { listTracksSql, trackDetailSql, previewSql } from '../trackQueries.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../db.js';
@@ -91,14 +92,7 @@ function geometryToSvg(geometry: any, opts?: { width?: number; height?: number }
 }
 
 tracksRouter.get('/:id/preview.svg', asyncHandler(async (req, res) => {
-  const [row] = await query(
-    `
-    SELECT CASE WHEN geom IS NULL THEN NULL ELSE (ST_AsGeoJSON(geom)::json) END AS geometry_geojson
-    FROM tracks
-    WHERE id = $1
-    `,
-    [req.params.id],
-  );
+  const [row] = await query(previewSql, [req.params.id]);
 
   if (!row) return res.status(404).send('Not found');
 
@@ -109,58 +103,7 @@ tracksRouter.get('/:id/preview.svg', asyncHandler(async (req, res) => {
 }));
 
 tracksRouter.get('/', asyncHandler(async (_req, res) => {
-  const rows = await query(
-    `
-    WITH stats AS (
-      SELECT
-        track_id,
-        CASE WHEN COUNT(*) = 0 THEN NULL ELSE ROUND(AVG(rating)::numeric, 2)::float8 END AS avg_rating,
-        COUNT(*)::int AS review_count
-      FROM reviews
-      GROUP BY track_id
-    )
-    SELECT
-      t.id,
-      t.source,
-      t.source_id,
-      t.name_et,
-      t.name_en,
-      t.county_et,
-      t.county_en,
-      t.municipality_et,
-      t.municipality_en,
-      t.location_et,
-      t.location_en,
-      t.description_et,
-      t.description_en,
-      t.length_km::float8 AS length_km,
-      t.duration,
-      t.difficulty,
-      t.steepness,
-      t.environment,
-      t.image_url,
-      t.cover_image_url,
-      COALESCE(t.cover_image_url, li.latest_image, t.image_url, '/api/tracks/' || t.id::text || '/preview.svg') AS display_image_url,
-      t.elevation_m::float8 AS elevation_m,
-      t.highlights_et,
-      t.highlights_en,
-      CASE WHEN t.start_point IS NULL THEN NULL ELSE ST_Y(t.start_point) END AS start_lat,
-      CASE WHEN t.start_point IS NULL THEN NULL ELSE ST_X(t.start_point) END AS start_lng,
-      t.featured,
-      s.avg_rating,
-      COALESCE(s.review_count, 0)::int AS review_count
-    FROM tracks t
-    LEFT JOIN stats s ON s.track_id = t.id
-    LEFT JOIN LATERAL (
-      SELECT r.images[1] AS latest_image
-      FROM reviews r
-      WHERE r.track_id = t.id AND array_length(r.images, 1) >= 1
-      ORDER BY r.created_at DESC
-      LIMIT 1
-    ) li ON true
-    ORDER BY t.name_et ASC
-    `,
-  );
+  const rows = await query(listTracksSql);
 
   // Keep backwards compatibility: many front-end components expect `image_url`
   const out = rows.map((r: any) => ({ ...r, image_url: r.display_image_url }));
@@ -168,61 +111,7 @@ tracksRouter.get('/', asyncHandler(async (_req, res) => {
 }));
 
 tracksRouter.get('/:id', asyncHandler(async (req, res) => {
-  const [row] = await query(
-    `
-    WITH stats AS (
-      SELECT
-        track_id,
-        CASE WHEN COUNT(*) = 0 THEN NULL ELSE ROUND(AVG(rating)::numeric, 2)::float8 END AS avg_rating,
-        COUNT(*)::int AS review_count
-      FROM reviews
-      WHERE track_id = $1
-      GROUP BY track_id
-    )
-    SELECT
-      t.id,
-      t.source,
-      t.source_id,
-      t.name_et,
-      t.name_en,
-      t.county_et,
-      t.county_en,
-      t.municipality_et,
-      t.municipality_en,
-      t.location_et,
-      t.location_en,
-      t.description_et,
-      t.description_en,
-      t.length_km::float8 AS length_km,
-      t.duration,
-      t.difficulty,
-      t.steepness,
-      t.environment,
-      t.image_url,
-      t.cover_image_url,
-      COALESCE(t.cover_image_url, li.latest_image, t.image_url, '/api/tracks/' || t.id::text || '/preview.svg') AS display_image_url,
-      t.elevation_m::float8 AS elevation_m,
-      t.highlights_et,
-      t.highlights_en,
-      CASE WHEN t.start_point IS NULL THEN NULL ELSE ST_Y(t.start_point) END AS start_lat,
-      CASE WHEN t.start_point IS NULL THEN NULL ELSE ST_X(t.start_point) END AS start_lng,
-      t.featured,
-      COALESCE(s.avg_rating, NULL) AS avg_rating,
-      COALESCE(s.review_count, 0)::int AS review_count,
-      CASE WHEN t.geom IS NULL THEN NULL ELSE (ST_AsGeoJSON(t.geom)::json) END AS geometry_geojson
-    FROM tracks t
-    LEFT JOIN stats s ON s.track_id = t.id
-    LEFT JOIN LATERAL (
-      SELECT r.images[1] AS latest_image
-      FROM reviews r
-      WHERE r.track_id = t.id AND array_length(r.images, 1) >= 1
-      ORDER BY r.created_at DESC
-      LIMIT 1
-    ) li ON true
-    WHERE t.id = $1
-    `,
-    [req.params.id],
-  );
+  const [row] = await query(trackDetailSql, [req.params.id]);
 
   if (!row) return res.status(404).json({ error: 'Not found' });
 

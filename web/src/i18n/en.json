@@ -151,6 +151,9 @@
   "track": {
     "length": "Length",
     "duration": "Duration",
+    "estimate": "~{{time}} (estimated)",
+    "days": "{{count}} days",
+    "readMore": "Read more",
     "elevation": "Elevation",
     "highlights": "Highlights",
     "viewOnMap": "View on map",

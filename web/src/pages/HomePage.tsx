@@ -1,3 +1,4 @@
+import { selectFeaturedTracks } from '../domain/track';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Compass, MessageSquare, Mountain, Star, Users } from 'lucide-react';
@@ -39,11 +40,7 @@ export function HomePage() {
       .catch(() => setRecentFiveStar([]));
   }, []);
 
-  const featuredTracks = useMemo(() => {
-    const featured = tracks.filter((t) => t.featured).slice(0, 4);
-    // Fallback to showing first 4 tracks if no featured tracks
-    return featured.length > 0 ? featured : tracks.slice(0, 4);
-  }, [tracks]);
+  const featuredTracks = useMemo(() => selectFeaturedTracks(tracks), [tracks]);
   const trackById = useMemo(() => new Map(tracks.map((tr) => [tr.id, tr])), [tracks]);
 
   return (

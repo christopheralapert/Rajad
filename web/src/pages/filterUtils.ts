@@ -11,7 +11,7 @@ export function filterTracks(
 
   return tracks.filter((track) => {
     if (query) {
-      const searchableText = [track.name, track.location, track.county, track.description]
+      const searchableText = [track.name, track.location, track.county, ...(track.counties ?? []), track.description]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();

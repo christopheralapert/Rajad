@@ -151,6 +151,9 @@
   "track": {
     "length": "Pikkus",
     "duration": "Kestus",
+    "estimate": "~{{time}} (hinnanguliselt)",
+    "days": "{{count}} päeva",
+    "readMore": "Loe lähemalt",
     "elevation": "Kõrgus",
     "highlights": "Tähtsaimad kohad",
     "viewOnMap": "Vaata kaardil",

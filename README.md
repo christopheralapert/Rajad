@@ -23,7 +23,7 @@ Allowlist asub failis **server/src/verified-trail-layers.mjs**.
 
 Vaikimisi imporditakse:
 - `poi_rmk_matkarada_j` (RMK matkarajad)
-- `poi_rmk_matkatee_j` (RMK matkatee)
+- `poi_rmk_matkatee_j` (RMK matkatee lõigud)
 - `poi_kea_matkarada_j` (Keskkonnaameti/KOV matkarajad)
 - `poi_eestiterviserada_j` (Eesti Terviserajad)
 

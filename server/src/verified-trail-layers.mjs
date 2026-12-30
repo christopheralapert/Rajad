@@ -9,14 +9,6 @@
 
 export const VERIFIED_TRAIL_LAYERS = [
   {
-    typeName: 'poi_matkarada_j',
-    titleEt: 'Matkarada',
-    titleEn: 'Hiking trail',
-    provider: 'Maa- ja Ruumiamet (POI andmestik, mitme allika koond)',
-    // Layer exists in the same POI WFS endpoint.
-    geoportaalMetaUrl: 'https://teenus.maaamet.ee/ows/huviobjektid-poi?layer=poi_matkarada_j&request=GetMetadata',
-  },
-  {
     typeName: 'poi_rmk_matkarada_j',
     titleEt: 'RMK matkarada',
     titleEn: 'RMK hiking trail',
