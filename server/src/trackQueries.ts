@@ -27,13 +27,16 @@ export const previewSql = `
   ) trail
 `;
 
+const municipality = "COALESCE(NULLIF(municipality_et, ''), NULLIF(raw_props->>'mk', ''))";
+
 export function tracksSql(detail: boolean, publicReviews: string) {
   return `
     WITH members AS (
       SELECT id, ${groupKey} AS group_key, length_km, featured, cover_image_url,
         NULLIF(image_url, '/api/tracks/' || id::text || '/preview.svg') AS image_url,
-        COALESCE(county_et, raw_props->>'ov') AS county,
-        COALESCE(municipality_et, raw_props->>'mk') AS municipality,
+        -- Trails crossing municipalities carry the county name in the municipality field.
+        COALESCE(NULLIF(county_et, ''), NULLIF(raw_props->>'ov', ''), substring(${municipality} FROM '.* maakond$')) AS county,
+        CASE WHEN ${municipality} NOT LIKE '% maakond' THEN ${municipality} END AS municipality,
         CASE WHEN raw_props->>'url' ~* '^https?://' THEN raw_props->>'url' END AS source_url
       FROM tracks
       ${detail ? `WHERE id IN (${memberIdsSql})` : ''}
