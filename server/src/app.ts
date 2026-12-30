@@ -44,7 +44,7 @@ app.post('/api/uploads', limitRequests(20, 10));
 app.use('/api/uploads', uploadsRouter);
 
 // JSON endpoints (reviews, etc.)
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '100kb' }));
 
 // Serve uploaded images
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
