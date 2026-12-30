@@ -67,7 +67,13 @@ export function FeedbackCard({ feedback }: FeedbackCardProps) {
       {feedback.images?.length > 0 && (
         <div className="grid grid-cols-3 gap-2">
           {feedback.images.slice(0, 9).map((img, idx) => (
-            <img key={idx} src={resolveApiUrl(img)} alt={`Feedback image ${idx + 1}`} className="w-full h-24 object-cover rounded" />
+            <img
+              key={`${idx}-${img}`}
+              src={resolveApiUrl(img)}
+              alt={`Feedback image ${idx + 1}`}
+              className="w-full h-24 object-cover rounded"
+              onError={(event) => { event.currentTarget.hidden = true; }}
+            />
           ))}
         </div>
       )}

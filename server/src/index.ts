@@ -22,6 +22,8 @@ app.use(
   }),
 );
 
+app.use('/api/uploads', uploadsRouter);
+
 // JSON endpoints (reviews, etc.)
 app.use(express.json({ limit: '2mb' }));
 
@@ -36,7 +38,6 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/tracks', tracksRouter);
 app.use('/api/reviews', reviewsRouter);
-app.use('/api/uploads', uploadsRouter);
 app.use('/api/maaamet', maaametRouter);
 
 const port = Number(process.env.PORT ?? 3001);

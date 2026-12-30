@@ -1,56 +1,29 @@
-import { Router } from 'express';
-import express from 'express';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import crypto from "node:crypto";
+import express, { Router } from 'express';
+import { detectImage, storeImage } from '../storage.js';
 
 export const uploadsRouter = Router();
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const uploadsDir = path.resolve(__dirname, '../../uploads');
+uploadsRouter.post('/', express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
+  const bytes = req.body;
+  const image = Buffer.isBuffer(bytes) && detectImage(bytes);
+  const declared = req.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+  if (!image || image.contentType !== declared) {
+    res.status(415).json({ error: 'Expected a JPEG, PNG or WebP image matching Content-Type' });
+    return;
+  }
 
-function extFromContentType(ct?: string | null): string | null {
-  if (!ct) return null;
-  const t = ct.split(';')[0].trim().toLowerCase();
-  if (t === 'image/jpeg') return 'jpg';
-  if (t === 'image/png') return 'png';
-  if (t === 'image/webp') return 'webp';
-  return null;
-}
+  try {
+    const url = await storeImage(bytes, image);
+    res.json({ url });
+  } catch {
+    res.status(503).json({ error: 'Image storage unavailable' });
+  }
+});
 
-uploadsRouter.post(
-  '/',
-  express.raw({
-    type: ['image/jpeg', 'image/png', 'image/webp'],
-    limit: '12mb',
-  }),
-  async (req, res) => {
-    try {
-      const ext = extFromContentType(req.headers['content-type']);
-      if (!ext) {
-        res.status(415).json({ error: 'Unsupported content-type. Use image/jpeg, image/png, or image/webp.' });
-        return;
-      }
-
-      const body = req.body as Buffer;
-      if (!body || !Buffer.isBuffer(body) || body.length === 0) {
-        res.status(400).json({ error: 'Missing image body' });
-        return;
-      }
-
-      await fs.mkdir(uploadsDir, { recursive: true });
-
-      const id = crypto.randomUUID();
-      const filename = `${id}.${ext}`;
-      const filePath = path.join(uploadsDir, filename);
-
-      await fs.writeFile(filePath, body);
-
-      // Return relative URL so it works behind the same origin (Vite proxies /uploads in dev)
-      res.json({ url: `/uploads/${filename}` });
-    } catch (e: any) {
-      res.status(500).json({ error: e?.message || 'Upload failed' });
-    }
-  },
-);
+uploadsRouter.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (err instanceof Error && 'status' in err && err.status === 413) {
+    res.status(413).json({ error: 'Image exceeds the 5 MB limit' });
+    return;
+  }
+  next(err);
+});
