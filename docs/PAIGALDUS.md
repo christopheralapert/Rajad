@@ -35,7 +35,7 @@ Lisa muutujad Renderi juhtpaneeli jaotises **Environment**. Sisesta teenusevõti
 | `DB_SSL` | `verify` |
 | `DB_SSL_CA` | Supabase’i juhtpaneelist saadud CA-sertifikaat PEM-vormingus |
 | `SUPABASE_URL` | Supabase’i projekti URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase’i teenusevõti |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase’i salajane võti `sb_secret_…` (API Keys → Secret keys) |
 | `SUPABASE_STORAGE_BUCKET` | `review-images` |
 
 Käivita juurutus. Tasuta teenus läheb unerežiimi ja esimene päring võib võtta kuni minuti. [Olekupäring](https://rajad-m0jy.onrender.com/api/health) peab tagastama `{"ok":true}`. Kontrolli eraldi [radade päringut](https://rajad-m0jy.onrender.com/api/tracks), sest ainult see neist kahest loeb andmebaasi.

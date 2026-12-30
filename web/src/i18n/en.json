@@ -158,6 +158,7 @@
     "removePhoto": "Remove {{name}}",
     "photoAlt": "Review photo {{number}}",
     "429": "Too many requests. Wait a moment and try again.",
+    "403": "Reviews are temporarily closed. Please try again later.",
     "413": "Upload too large. Try a smaller file.",
     "415": "Unsupported file format. Choose JPEG, PNG or WebP.",
     "503": "Service temporarily unavailable. Please try again shortly.",

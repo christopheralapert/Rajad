@@ -72,7 +72,10 @@ function logField(value: unknown) {
 const handleError: ErrorRequestHandler = (err, req, res, next) => {
   if (res.headersSent) return next(err);
 
-  if (err?.status === 400) {
+  if (err?.code === 'P0001' && req.method === 'POST' && req.path === '/api/reviews') {
+    // Raised by the database trigger while reviews are locked in app_settings.
+    res.status(403).json({ error: 'Reviews are temporarily disabled' });
+  } else if (err?.status === 400) {
     res.status(400).json({ error: 'Bad request' });
   } else if (err?.status === 413) {
     res.status(413).json({ error: 'Payload too large' });

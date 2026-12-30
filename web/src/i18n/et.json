@@ -158,6 +158,7 @@
     "removePhoto": "Eemalda {{name}}",
     "photoAlt": "Arvustuse foto {{number}}",
     "429": "Liiga palju päringuid. Oota veidi ja proovi uuesti.",
+    "403": "Arvustuste lisamine on ajutiselt suletud. Proovi hiljem uuesti.",
     "413": "Üleslaaditav fail on liiga suur. Proovi väiksemat faili.",
     "415": "Failivormingut ei toetata. Vali JPEG, PNG või WebP.",
     "503": "Teenus pole ajutiselt saadaval. Proovi veidi hiljem uuesti.",

@@ -20,7 +20,7 @@ type ImageItem = { file: File; previewUrl: string };
 
 function apiErrorKey(error: unknown, fallback: string) {
   const message = error instanceof Error ? error.message : String(error);
-  const status = /^API (429|413|415|503):/.exec(message)?.[1];
+  const status = /^API (403|429|413|415|503):/.exec(message)?.[1];
   return status ? `feedback.${status}` : fallback;
 }
 

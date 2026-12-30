@@ -130,6 +130,14 @@ test('a valid review is inserted and returned with updated stats', async () => {
   assert.deepEqual(await response.json(), { review, track: stats, status: 'approved' });
 });
 
+test('locked reviews return 403', async () => {
+  query.mock.mockImplementation(async (sql) => {
+    if (sql.includes('INSERT INTO reviews')) throw Object.assign(new Error('Locked'), { code: 'P0001' });
+    return { rows: [{ present: true }] };
+  });
+  await checkError('/reviews', 403, reviewPost({}, '192.0.2.4'));
+});
+
 test('the sixth review from one IP is rate limited', async () => {
   const post = reviewPost({ rating: 0 }, '192.0.2.3');
   for (let i = 0; i < 5; i++) await checkError('/reviews', 400, post);

@@ -17,3 +17,7 @@ Ava Supabase’i Table Editoris `public.reviews`, filtreeri ootel kirjed ja kont
 ## Taastamine
 
 Peata kirjutamine ja säilita vahepealsed muudatused. Kontrolli täisvarukoopiat eraldi baasis, taasta andmed ja õigused ning võrdle ridade arve ja arvustuste seoseid. Skeemi `maintenance` koopia üksi ei taasta varasemaid seoseid ega õigusi. Enne kirjutamise lubamist korda [paigalduse kontrolle](../../docs/PAIGALDUS.md).
+
+## Arvustuste sulgemine
+
+Tootmisbaasis keelab uued arvustused trigger, mis loeb tabeli `public.app_settings` reas `1` välja `reviews_locked`. Kui väärtus on `true`, vastab API koodiga 403 ja vorm teatab, et arvustuste lisamine on suletud. Avamiseks muuda väärtus Supabase’i Table Editoris `false`-iks.
