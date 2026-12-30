@@ -1,7 +1,7 @@
 import { TrackFacts } from '../components/TrackFacts';
 import { TrackImage } from '../components/TrackImage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Search, MapPin, Star, X, List } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { GeoJSON, MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
@@ -556,6 +556,9 @@ export function MapPage() {
                   <TrackFacts track={effectiveSelected} map />
 
                   <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Link to={`/feedback?track=${encodeURIComponent(effectiveSelected.id)}`} className="text-sm text-green-700 hover:underline">
+                      {t('feedback.addReview')}
+                    </Link>
                     {effectiveSelected.difficulty && (
                       <span className={`px-2 py-1 rounded-full text-[11px] ${difficultyPills[effectiveSelected.difficulty] ?? 'bg-gray-100 text-gray-700'}`}>
                         {t(`difficulty.${effectiveSelected.difficulty}`)}

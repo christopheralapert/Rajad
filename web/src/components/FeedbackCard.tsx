@@ -1,3 +1,4 @@
+import { reviewFields } from './reviewFields';
 import { resolveApiUrl } from '../api/client';
 import { Star, User, Calendar } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -27,7 +28,7 @@ export function FeedbackCard({ feedback }: FeedbackCardProps) {
           : null;
 
   return (
-    <div className="bg-white rounded-lg border p-4">
+    <div className="bg-white rounded-lg border p-4 [overflow-wrap:anywhere]">
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-2">
           <div className="size-10 bg-gray-200 rounded-full flex items-center justify-center">
@@ -61,6 +62,14 @@ export function FeedbackCard({ feedback }: FeedbackCardProps) {
             {difficultyLabel}
           </span>
         )}
+        {reviewFields.map((field) => {
+          const value = feedback[field];
+          return value && (
+            <span key={field} className="px-2 py-1 rounded text-xs bg-gray-100 text-gray-700">
+              {t(`feedback.${field}.label`)}: {t(`feedback.${field}.${value}`, { defaultValue: value })}
+            </span>
+          );
+        })}
         {feedback.conditions && <span className="px-2 py-1 rounded text-xs bg-gray-100 text-gray-700">{feedback.conditions}</span>}
       </div>
 
@@ -70,7 +79,7 @@ export function FeedbackCard({ feedback }: FeedbackCardProps) {
             <img
               key={`${idx}-${img}`}
               src={resolveApiUrl(img)}
-              alt={`Feedback image ${idx + 1}`}
+              alt={t('feedback.photoAlt', { number: idx + 1 })}
               className="w-full h-24 object-cover rounded"
               onError={(event) => { event.currentTarget.hidden = true; }}
             />

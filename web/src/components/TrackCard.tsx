@@ -86,6 +86,9 @@ export function TrackCard({ track, showViewOnMap = false }: TrackCardProps) {
           </div>
         )}
 
+        <Link to={`/feedback?track=${encodeURIComponent(track.id)}`} className="block mb-3 text-sm text-green-700 hover:underline">
+          {t('feedback.addReview')}
+        </Link>
         {showViewOnMap && (
           <Link
             to={`/map?track=${track.id}`}
