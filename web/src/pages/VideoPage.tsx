@@ -16,7 +16,7 @@ export function VideoPage() {
             className="w-full rounded-xl"
             controls
             preload="metadata"
-            poster={`${base}hero.jpg`}
+            poster={`${base}images/hero.jpg`}
           >
             <source src={`${base}media/estonia-trails-demo.mp4`} type="video/mp4" />
             {t('video.noSupport')}

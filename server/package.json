@@ -9,7 +9,8 @@
     "build": "tsc -p tsconfig.json && node ./scripts/copy-non-ts.mjs",
     "db:init": "node ./scripts/db-init.mjs",
     "import:osm:overpass": "node ./scripts/import-osm-overpass.mjs",
-    "import:maaamet:wfs": "node ./scripts/import-maaamet-wfs.mjs"
+    "import:maaamet:wfs": "node ./scripts/import-maaamet-wfs.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "compression": "^1.8.2",

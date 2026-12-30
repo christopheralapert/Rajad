@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-tests/
+.env
+.env.*
+!.env*.example
+uploads/
+logs/
+*.log
+.DS_Store
