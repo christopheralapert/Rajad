@@ -15,7 +15,6 @@ export function HomePage() {
   // Use Vite's BASE_URL to properly reference public assets when deployed in a subfolder
   const base = import.meta.env.BASE_URL;
   const heroImg = `${base}images/hero.jpg`;
-  const heroVideo = `${base}video/hero.mp4`;
 
   useEffect(() => {
     if (error) {
@@ -49,19 +48,13 @@ export function HomePage() {
 
   return (
     <div className="min-h-screen">
-      {/* Hero with video background */}
       <div className="relative">
         <div className="relative overflow-hidden min-h-[52vh] md:min-h-[68vh]">
-          <video
+          <img
             className="absolute inset-0 w-full h-full object-cover object-[50%_30%]"
-            autoPlay
-            muted
-            loop
-            playsInline
-            poster={heroImg}
-          >
-            <source src={heroVideo} type="video/mp4" />
-          </video>
+            src={heroImg}
+            alt=""
+          />
 
           {/* Overlay */}
           <div className="absolute inset-0 bg-gradient-to-r from-emerald-950/70 via-emerald-900/55 to-emerald-900/35" />

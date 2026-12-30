@@ -12,6 +12,19 @@
     "openRmkMap": "Open RMK map",
     "dataAttribution": "Data"
   },
+  "footer": {
+    "rmkMap": "RMK Map"
+  },
+  "video": {
+    "title": "Video",
+    "subtitle": "See how to find hiking trails in Estonia.",
+    "playerTitle": "Website overview",
+    "noSupport": "Your browser does not support video playback."
+  },
+  "notFound": {
+    "title": "404 – Page not found",
+    "backHome": "Back to home"
+  },
   "lang": {
     "label": "Language",
     "et": "EST",
