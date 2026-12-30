@@ -1,3 +1,5 @@
+import { joinApiUrl } from '../lib/apiUrl';
+
 export const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '');
 
 async function parseError(res: Response): Promise<string> {
@@ -54,9 +56,5 @@ export async function apiPostRaw<T>(
 }
 
 export function resolveApiUrl(url: string): string {
-  if (!url) return url;
-  if (/^https?:\/\//i.test(url) || url.startsWith('data:')) return url;
-
-  // "/uploads/..." tähendab muidu domeeni JUURT; me tahame Renderi hosti ette
-  return url.startsWith('/') ? `${API_BASE}${url}` : `${API_BASE}/${url}`;
+  return joinApiUrl(API_BASE, url);
 }

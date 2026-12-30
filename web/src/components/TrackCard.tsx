@@ -1,3 +1,4 @@
+import { resolveApiUrl } from '../api/client';
 import { MapPin, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -24,7 +25,7 @@ export function TrackCard({ track, showViewOnMap = false }: TrackCardProps) {
     <div className="bg-white rounded-lg overflow-hidden border hover:shadow-lg transition-shadow">
       <div className="relative h-48">
         <img
-          src={track.image ?? `/api/tracks/${encodeURIComponent(track.id)}/preview.svg`}
+          src={track.image ?? resolveApiUrl(`/api/tracks/${encodeURIComponent(track.id)}/preview.svg`)}
           alt={track.name}
           className="w-full h-full object-cover"
         />

@@ -1,3 +1,4 @@
+import { API_BASE } from '../api/client';
 import { useEffect, useState } from 'react';
 import { fetchTrack } from '../api/tracks';
 import { toTrackViewDetail, type HikingTrackView } from '../domain/track';
@@ -24,7 +25,7 @@ export function useTrack(id: string | null, lang: 'et' | 'en') {
         setError(null);
         const record = await fetchTrack(id);
         if (cancelled) return;
-        setData(toTrackViewDetail(record, lang));
+        setData(toTrackViewDetail(record, lang, API_BASE));
       } catch (e: any) {
         if (cancelled) return;
         setError(e?.message ?? 'Failed to load track');

@@ -1,3 +1,4 @@
+import { resolveApiUrl } from '../api/client';
 import { Star, User, Calendar } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ReviewRecord } from '../api/reviews';
@@ -66,7 +67,7 @@ export function FeedbackCard({ feedback }: FeedbackCardProps) {
       {feedback.images?.length > 0 && (
         <div className="grid grid-cols-3 gap-2">
           {feedback.images.slice(0, 9).map((img, idx) => (
-            <img key={idx} src={img} alt={`Feedback image ${idx + 1}`} className="w-full h-24 object-cover rounded" />
+            <img key={idx} src={resolveApiUrl(img)} alt={`Feedback image ${idx + 1}`} className="w-full h-24 object-cover rounded" />
           ))}
         </div>
       )}

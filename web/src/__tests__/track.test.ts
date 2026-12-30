@@ -84,6 +84,21 @@ describe('toTrackView', () => {
   });
 });
 
+describe('track images', () => {
+  it('uses the API base for list and detail images', () => {
+    const base = 'https://api.example.test';
+    const detail = { ...baseRecord, geometry_geojson: null };
+    assert.equal(toTrackView(baseRecord, 'et', base).image, base + baseRecord.image_url);
+    assert.equal(toTrackViewDetail(detail, 'en', base).image, base + baseRecord.image_url);
+  });
+
+  it('leaves missing images available for the preview fallback', () => {
+    for (const image_url of [null, '']) {
+      assert.equal(toTrackView({ ...baseRecord, image_url }, 'et').image, null);
+    }
+  });
+});
+
 describe('toTrackViewDetail', () => {
   it('lisab detailvaatele GeoJSON geomeetria', () => {
     const detailRecord: TrackRecordDetail = {

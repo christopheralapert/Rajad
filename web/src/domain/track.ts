@@ -1,3 +1,5 @@
+import { joinApiUrl } from '../lib/apiUrl';
+
 export type Difficulty = 'Easy' | 'Moderate' | 'Hard';
 export type Steepness = 'Flat' | 'Gentle' | 'Moderate' | 'Steep';
 export type Environment = 'Forest' | 'Coastal' | 'Bog' | 'Mixed' | 'Urban';
@@ -59,7 +61,7 @@ export interface HikingTrackView {
   geometry?: any | null;
 }
 
-export function toTrackView(record: TrackRecord, lang: 'et' | 'en'): HikingTrackView {
+export function toTrackView(record: TrackRecord, lang: 'et' | 'en', apiBase = ''): HikingTrackView {
   const isEn = lang === 'en';
   const name = isEn ? record.name_en : record.name_et;
   const county = (isEn ? record.county_en : record.county_et) ?? '';
@@ -84,7 +86,7 @@ export function toTrackView(record: TrackRecord, lang: 'et' | 'en'): HikingTrack
     steepness: record.steepness,
     environment: record.environment,
     description,
-    image: record.image_url,
+    image: record.image_url ? joinApiUrl(apiBase, record.image_url) : null,
     coordinates,
     elevation: record.elevation_m,
     highlights,
@@ -94,7 +96,7 @@ export function toTrackView(record: TrackRecord, lang: 'et' | 'en'): HikingTrack
   };
 }
 
-export function toTrackViewDetail(record: TrackRecordDetail, lang: 'et' | 'en'): HikingTrackView {
-  const base = toTrackView(record, lang);
+export function toTrackViewDetail(record: TrackRecordDetail, lang: 'et' | 'en', apiBase = ''): HikingTrackView {
+  const base = toTrackView(record, lang, apiBase);
   return { ...base, geometry: record.geometry_geojson };
 }

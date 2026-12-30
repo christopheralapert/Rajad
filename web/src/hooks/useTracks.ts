@@ -1,3 +1,4 @@
+import { API_BASE } from '../api/client';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchTracks } from '../api/tracks';
 import { toTrackView, type HikingTrackView } from '../domain/track';
@@ -18,7 +19,7 @@ export function useTracks(lang: 'et' | 'en') {
         const rows = await fetchTracks();
         if (cancelled) return;
         console.log('Fetched tracks from API:', rows.length, rows);
-        const transformed = rows.map((r) => toTrackView(r, lang));
+        const transformed = rows.map((r) => toTrackView(r, lang, API_BASE));
         console.log('Transformed tracks:', transformed.length, transformed);
         setRecords(transformed);
       } catch (e: unknown) {

@@ -1,3 +1,4 @@
+import { resolveApiUrl } from '../api/client';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Search, MapPin, Star, X, List } from 'lucide-react';
@@ -477,7 +478,7 @@ export function MapPage() {
               <div className="flex items-stretch">
                 <div className="hidden sm:block w-56">
                   <img
-                    src={effectiveSelected.image ?? `/api/tracks/${encodeURIComponent(effectiveSelected.id)}/preview.svg`}
+                    src={effectiveSelected.image ?? resolveApiUrl(`/api/tracks/${encodeURIComponent(effectiveSelected.id)}/preview.svg`)}
                     alt={effectiveSelected.name}
                     className="w-full h-full object-cover"
                   />
