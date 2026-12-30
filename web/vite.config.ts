@@ -3,13 +3,13 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react-swc';
 import path from 'path';
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(async ({ command }) => ({
   // Deployment note:
   // The site is hosted at https://sinu-domeen.ee/Rajad/
   // So for production builds we set Vite's base to "/Rajad/".
   // In dev we keep "/" so `npm run dev` works as usual.
   base: command === 'build' ? '/Rajad/' : '/',
-  plugins: [react()],
+  plugins: [react(), (await import('@tailwindcss/vite')).default()],
   resolve: {
     extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],
     alias: {
