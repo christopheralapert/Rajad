@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useLayoutEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BrowserRouter, Routes, Route, Link, useLocation, useMatch } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useMatch } from 'react-router-dom';
 import { Navigation } from './components/Navigation';
 import { HomePage } from './pages/HomePage';
 import { FilterPage } from './pages/FilterPage';
@@ -10,7 +10,6 @@ import { LoadStatus } from './components/LoadStatus';
 
 const MapPage = lazy(() => import('./pages/MapPage').then(m => ({ default: m.MapPage })));
 const FeedbackPage = lazy(() => import('./pages/FeedbackPage').then(m => ({ default: m.FeedbackPage })));
-const VideoPage = lazy(() => import('./pages/VideoPage').then(m => ({ default: m.VideoPage })));
 
 class PageBoundary extends Component<{ children: ReactNode }> {
   state = { failed: false };
@@ -31,7 +30,6 @@ const titles: Record<string, string> = {
   '/map': 'nav.map',
   '/filter': 'nav.findTracks',
   '/feedback': 'nav.feedback',
-  '/video': 'video.title',
 };
 
 function ScrollToTop() {
@@ -83,7 +81,6 @@ function AppLayout() {
               <Route path="/map" element={<MapPage />} />
               <Route path="/filter" element={<FilterPage />} />
               <Route path="/feedback" element={<FeedbackPage />} />
-              <Route path="/video" element={<VideoPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </Suspense>
@@ -94,7 +91,6 @@ function AppLayout() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
           <div className="text-sm text-gray-600">© {new Date().getFullYear()} {t('app.name')}</div>
           <div className="flex flex-wrap gap-4 text-sm">
-            <Link to="/video" className="text-green-700 hover:underline">{t('video.title')}</Link>
             <a
               href="https://rmk-loodusegakoos-veebikaart.rmk.ee/#/"
               target="_blank"

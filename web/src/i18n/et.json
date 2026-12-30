@@ -20,12 +20,6 @@
   "footer": {
     "rmkMap": "RMK kaart"
   },
-  "video": {
-    "title": "Video",
-    "subtitle": "Vaata, kuidas leida Eesti matkaradu.",
-    "playerTitle": "Veebilehe tutvustus",
-    "noSupport": "Sinu brauser ei toeta video esitamist."
-  },
   "notFound": {
     "title": "404 – Lehte ei leitud",
     "backHome": "Tagasi avalehele"
