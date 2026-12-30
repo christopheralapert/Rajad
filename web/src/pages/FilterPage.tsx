@@ -1,3 +1,4 @@
+import { LoadStatus } from '../components/LoadStatus';
 import { useEffect, useMemo, useState } from 'react';
 import { TrackCard } from '../components/TrackCard';
 import { Search, SlidersHorizontal } from 'lucide-react';
@@ -22,7 +23,7 @@ import {
 export function FilterPage() {
   const { i18n, t } = useTranslation();
   const lang = i18n.language?.startsWith('en') ? 'en' : 'et';
-  const { data: tracks, loading, error } = useTracks(lang);
+  const { data: tracks, loading, error, reload } = useTracks(lang);
 
   const [params, setParams] = useSearchParams();
   const parsed = useMemo(() => parseFilters(params), [params]);
@@ -157,8 +158,8 @@ export function FilterPage() {
           <div className="lg:col-span-3">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
               <div className="text-gray-600 text-sm">
-                {loading ? t('app.loading') : resultsLabel}
-                {error && <span className="ml-2 text-red-700">({error})</span>}
+                <LoadStatus loading={loading} error={error} reload={reload} initial={!tracks.length} />
+                {!loading && !error && resultsLabel}
               </div>
 
               <Select value={filters.sort} onValueChange={sort => update({ sort: sort as TrackSortOption })}>
@@ -175,7 +176,7 @@ export function FilterPage() {
               </Select>
             </div>
 
-            {!filteredTracks.length && !loading ? (
+            {!filteredTracks.length && !loading && !error ? (
               <div className="bg-white rounded-lg border p-12 text-center">
                 <p className="text-gray-600 mb-4">{t('filter.noResults')}</p>
                 <button

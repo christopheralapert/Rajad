@@ -1,3 +1,4 @@
+import { LoadStatus } from '../components/LoadStatus';
 import { useSearchParams } from 'react-router-dom';
 import { TrailPicker } from '../components/TrailPicker';
 import { reviewFields, reviewOptions, type ReviewField } from '../components/reviewFields';
@@ -26,7 +27,7 @@ function apiErrorKey(error: unknown, fallback: string) {
 export function FeedbackPage() {
   const { i18n, t } = useTranslation();
   const lang = i18n.language?.startsWith('en') ? 'en' : 'et';
-  const { data: tracks, loading: tracksLoading, error: tracksError } = useTracks(lang);
+  const { data: tracks, loading: tracksLoading, error: tracksError, reload: reloadTracks } = useTracks(lang);
 
   const [selectedTrackId, setSelectedTrackId] = useState<string>('');
   const [userName, setUserName] = useState('');
@@ -58,7 +59,7 @@ export function FeedbackPage() {
 
   const [filterTrackId, setFilterTrackId] = useState<string>('all');
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -70,7 +71,6 @@ export function FeedbackPage() {
   const load = async () => {
     const request = ++latestLoad.current;
     setLoading(true);
-    setReviews([]);
     setError(null);
     try {
       const data = await fetchReviews({ trackId: filterTrackId === 'all' ? undefined : filterTrackId, limit: 100 });
@@ -83,6 +83,7 @@ export function FeedbackPage() {
   };
 
   useEffect(() => {
+    setReviews([]);
     load();
     const onInvalidate = () => load();
     window.addEventListener('rajad:reviews:invalidate', onInvalidate);
@@ -227,7 +228,8 @@ export function FeedbackPage() {
                     <TrailPicker tracks={tracks} loading={tracksLoading} value={selectedTrackId}
                       onChange={setSelectedTrackId} invalid={attempted && !!errors.track} />
                     {fieldError('track')}
-                    {tracksError && <p role="alert" className="text-sm text-red-700">{t(apiErrorKey(tracksError, 'feedback.tracksError'))}</p>}
+                    <LoadStatus loading={tracksLoading} error={tracksError} reload={reloadTracks}
+                      initial={!tracks.length} message={t('feedback.tracksError')} />
                   </div>
 
                   <div>
@@ -410,7 +412,8 @@ export function FeedbackPage() {
               <TrailPicker filter tracks={tracks} loading={tracksLoading} value={filterTrackId} onChange={setFilterTrackId} />
             </div>
 
-            {error && <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700">{t(error)}</div>}
+            <LoadStatus loading={loading} error={!!error} reload={load}
+              initial={!reviews.length} message={error ? t(error) : undefined} />
 
             {!loading && !error && reviews.length === 0 ? (
               <div className="bg-white rounded-lg border p-12 text-center">

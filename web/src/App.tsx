@@ -1,14 +1,38 @@
-import { useLayoutEffect } from 'react';
+import { Component, lazy, Suspense, useLayoutEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrowserRouter, Routes, Route, Link, useLocation, useMatch } from 'react-router-dom';
 import { Navigation } from './components/Navigation';
 import { HomePage } from './pages/HomePage';
-import { MapPage } from './pages/MapPage';
 import { FilterPage } from './pages/FilterPage';
-import { FeedbackPage } from './pages/FeedbackPage';
-import { VideoPage } from './pages/VideoPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { Toaster } from './components/ui/sonner';
+import { LoadStatus } from './components/LoadStatus';
+
+const MapPage = lazy(() => import('./pages/MapPage').then(m => ({ default: m.MapPage })));
+const FeedbackPage = lazy(() => import('./pages/FeedbackPage').then(m => ({ default: m.FeedbackPage })));
+const VideoPage = lazy(() => import('./pages/VideoPage').then(m => ({ default: m.VideoPage })));
+
+class PageBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed
+      ? <LoadStatus loading={false} error reload={() => window.location.reload()} />
+      : this.props.children;
+  }
+}
+
+const titles: Record<string, string> = {
+  '/': 'nav.home',
+  '/map': 'nav.map',
+  '/filter': 'nav.findTracks',
+  '/feedback': 'nav.feedback',
+  '/video': 'video.title',
+};
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -34,20 +58,37 @@ export default function App() {
 }
 
 function AppLayout() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { pathname } = useLocation();
+  useLayoutEffect(() => {
+    document.documentElement.lang = i18n.resolvedLanguage ?? 'et';
+    const page = titles[pathname.toLowerCase().replace(/\/+$/, '') || '/'] ?? 'notFound.title';
+    document.title = t(page) + ' | ' + t('app.name');
+    document.querySelector('meta[name="description"]')?.setAttribute('content', t('app.description'));
+  }, [pathname, i18n.resolvedLanguage, t]);
+
   const isMap = useMatch('/map');
 
   return (
     <div className={isMap ? 'flex h-dvh flex-col overflow-hidden' : 'min-h-screen bg-gray-50'}>
+      <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:z-[2000] focus:bg-white focus:p-3">
+        {t('app.skip')}
+      </a>
       <Navigation />
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/map" element={<MapPage />} />
-        <Route path="/filter" element={<FilterPage />} />
-        <Route path="/feedback" element={<FeedbackPage />} />
-        <Route path="/video" element={<VideoPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+      <main id="content" tabIndex={-1} className={isMap ? 'flex flex-1 min-h-0' : undefined}>
+        <PageBoundary key={pathname}>
+          <Suspense fallback={<div role="status" className="p-4">{t('app.loading')}</div>}>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/map" element={<MapPage />} />
+              <Route path="/filter" element={<FilterPage />} />
+              <Route path="/feedback" element={<FeedbackPage />} />
+              <Route path="/video" element={<VideoPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </Suspense>
+        </PageBoundary>
+      </main>
 
       {!isMap && <footer className="border-t bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">

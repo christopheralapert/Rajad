@@ -12,7 +12,7 @@ export function TrackImage({ track }: { track: HikingTrackView }) {
       key={src}
       src={src}
       alt={track.name}
-      className="w-full h-full object-cover"
+      className={src === preview ? 'w-full h-full object-contain bg-[#f3f4f6]' : 'w-full h-full object-cover'}
       onError={src === preview ? undefined : () => setFailedUrl(src)}
     />
   );

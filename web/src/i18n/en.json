@@ -1,5 +1,10 @@
 {
   "app": {
+    "waking": "The server is waking up, the first load can take up to a minute",
+    "retry": "Try again",
+    "skip": "Skip to content",
+    "menu": "Toggle menu",
+    "description": "Explore hiking trails in Estonia on the map, find a trail and read reviews from hikers.",
     "name": "Estonia Trails",
     "loading": "Loading…",
     "error": "Something went wrong."

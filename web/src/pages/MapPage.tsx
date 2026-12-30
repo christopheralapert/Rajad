@@ -1,3 +1,4 @@
+import { LoadStatus } from '../components/LoadStatus';
 import { TrackFacts } from '../components/TrackFacts';
 import { TrackImage } from '../components/TrackImage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,6 +7,7 @@ import { Search, MapPin, Star, X, List } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { GeoJSON, MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 
@@ -46,16 +48,24 @@ function MapAutoResize() {
 
 function FitToGeometry({ track }: { track: HikingTrackView | null }) {
   const map = useMap();
+  const geometry = track?.geometry;
+  const lat = track?.coordinates?.[0];
+  const lng = track?.coordinates?.[1];
 
   useEffect(() => {
-    if (!track) return;
-
-    if (track.geometry) {
+    if (geometry) {
       try {
-        const layer = L.geoJSON(track.geometry as any);
+        const layer = L.geoJSON(geometry);
         const bounds = layer.getBounds();
         if (bounds.isValid()) {
-          map.fitBounds(bounds.pad(0.15), { animate: true, duration: 0.7 });
+          map.stop();
+          map.invalidateSize({ animate: false });
+          // Leave the bottom half clear for the desktop info card.
+          const desktop = window.matchMedia('(min-width: 1024px)').matches;
+          map.fitBounds(bounds.pad(0.15), {
+            animate: false,
+            paddingBottomRight: [0, desktop ? Math.floor(map.getSize().y / 2) : 0],
+          });
           return;
         }
       } catch {
@@ -63,10 +73,10 @@ function FitToGeometry({ track }: { track: HikingTrackView | null }) {
       }
     }
 
-    if (track.coordinates) {
-      map.flyTo(track.coordinates, Math.max(map.getZoom(), 11), { duration: 0.7 });
+    if (lat != null && lng != null) {
+      map.flyTo([lat, lng], Math.max(map.getZoom(), 11), { duration: 0.7 });
     }
-  }, [track, map]);
+  }, [geometry, lat, lng, map]);
 
   return null;
 }
@@ -159,6 +169,7 @@ function TrackList({
   tracks,
   loading,
   error,
+  reload,
   selectedId,
   searchQuery,
   onSearch,
@@ -172,7 +183,8 @@ function TrackList({
   subtitle: string;
   tracks: HikingTrackView[];
   loading: boolean;
-  error: string | null;
+  error: boolean;
+  reload: () => void;
   selectedId: string | null;
   searchQuery: string;
   onSearch: (v: string) => void;
@@ -186,7 +198,7 @@ function TrackList({
   useEffect(() => setLimit(LIST_BATCH), [searchQuery, sortBy]);
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="w-full min-w-0 h-full flex flex-col">
       {showHeader && (
         <div className="p-4 border-b bg-white">
           <div className="font-semibold text-lg leading-tight">{title}</div>
@@ -229,15 +241,9 @@ function TrackList({
         }}
       >
         <div className="p-3 space-y-2">
-          {loading && (
-            <div className="text-center py-10 text-gray-500 text-sm">{t('app.loading')}</div>
-          )}
+          <LoadStatus loading={loading} error={error} reload={reload} initial={!tracks.length} />
 
-          {error && (
-            <div className="p-4 bg-red-50 text-red-700 rounded-lg text-sm">{error}</div>
-          )}
-
-          {!loading && !tracks.length && (
+          {!loading && !error && !tracks.length && (
             <div className="text-center py-10 text-gray-500 text-sm">{t('map.noTracks')}</div>
           )}
 
@@ -318,7 +324,7 @@ export function MapPage() {
   const { i18n, t } = useTranslation();
   const lang = i18n.language?.startsWith('en') ? 'en' : 'et';
 
-  const { data: tracks, loading, error } = useTracks(lang);
+  const { data: tracks, loading, error, reload } = useTracks(lang);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortId>('name-asc');
@@ -353,12 +359,14 @@ export function MapPage() {
     return list;
   }, [filteredTracks, sortBy, lang]);
 
-  const { data: detail, error: detailError } = useTrack(trackId, lang);
+  const { data: detail, error: detailError, loading: detailLoading, reload: reloadDetail } = useTrack(trackId, lang);
   const selectedId = detail?.id ?? trackId;
   const selectedTrack = tracks.find(track => track.id === selectedId);
   const effectiveSelected = detail ?? selectedTrack ?? null;
   const position = effectiveSelected?.coordinates ?? selectedTrack?.coordinates;
-  const invalidTrack = trackId === '' || (detailError && !effectiveSelected);
+  const detailStatus = (
+    <LoadStatus loading={detailLoading} error={detailError} reload={reloadDetail} initial={!detail} />
+  );
 
   const onSelect = useCallback((id: string) => {
     setDrawerOpen(false);
@@ -390,13 +398,14 @@ export function MapPage() {
   return (
     <div className="w-full flex flex-1 min-h-0 overflow-hidden">
       {/* Desktop sidebar */}
-      <div className="hidden lg:flex lg:w-[360px] bg-white border-r shadow-sm">
+      <div className="hidden lg:flex lg:w-[360px] shrink-0 bg-white border-r shadow-sm">
         <TrackList
           title={title}
           subtitle={subtitle}
           tracks={sortedTracks}
           loading={loading}
           error={error}
+          reload={reload}
           selectedId={selectedId}
           searchQuery={searchQuery}
           onSearch={setSearchQuery}
@@ -420,7 +429,7 @@ export function MapPage() {
           <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Maa- ja Ruumiamet' maxZoom={19} />
 
           <MapAutoResize />
-          <FitToGeometry track={effectiveSelected} />
+          <FitToGeometry track={detail ?? (detailError ? selectedTrack ?? null : null)} />
 
           {effectiveSelected?.geometry ? (
             <GeoJSON
@@ -476,6 +485,7 @@ export function MapPage() {
                   tracks={sortedTracks}
                   loading={loading}
                   error={error}
+                  reload={reload}
                   selectedId={selectedId}
                   searchQuery={searchQuery}
                   onSearch={setSearchQuery}
@@ -524,6 +534,7 @@ export function MapPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="text-lg font-semibold leading-tight">{effectiveSelected.name}</div>
+                      {detailStatus}
                       {effectiveSelected.location && (
                         <div className="mt-1 text-sm text-gray-600 flex items-center gap-1">
                           <MapPin className="size-4" />
@@ -592,9 +603,9 @@ export function MapPage() {
           </div>
         )}
 
-        {invalidTrack && (
-          <div role="status" className="absolute bottom-10 left-3 flex items-center gap-2 bg-white rounded-lg shadow px-3 py-2 text-sm">
-            {t('map.invalidTrack')}
+        {!effectiveSelected && (trackId === '' || detailLoading || detailError) && (
+          <div role="status" className="absolute bottom-10 left-3 z-[800] flex items-center gap-2 bg-white rounded-lg shadow px-3 py-2 text-sm">
+            {trackId === '' ? t('map.invalidTrack') : detailStatus}
             <button onClick={clearSelection} aria-label={t('map.closeDetails')}><X className="size-4" /></button>
           </div>
         )}

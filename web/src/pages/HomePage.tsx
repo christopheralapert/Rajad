@@ -1,44 +1,35 @@
+import { LoadStatus } from '../components/LoadStatus';
 import { selectFeaturedTracks } from '../domain/track';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Compass, MessageSquare, Mountain, Star, Users } from 'lucide-react';
 import { TrackCard } from '../components/TrackCard';
 import { FeedbackCard } from '../components/FeedbackCard';
 import { useTranslation } from 'react-i18next';
 import { useTracks } from '../hooks/useTracks';
-import { fetchReviews, fetchReviewStats, type ReviewRecord } from '../api/reviews';
+import { fetchReviews, fetchReviewStats } from '../api/reviews';
+import { createResource, useResource } from '../hooks/resource';
 
 export function HomePage() {
   const { i18n, t } = useTranslation();
   const lang = i18n.language?.startsWith('en') ? 'en' : 'et';
-  const { data: tracks, loading, error } = useTracks(lang);
+  const { data: tracks, loading, error, reload } = useTracks(lang);
 
   // Use Vite's BASE_URL to properly reference public assets when deployed in a subfolder
   const base = import.meta.env.BASE_URL;
   const heroImg = `${base}images/hero.jpg`;
 
-  useEffect(() => {
-    if (error) {
-      console.error('Error loading tracks:', error);
-    }
-    if (tracks.length > 0) {
-      console.log('Tracks loaded:', tracks.length, tracks.slice(0, 2));
-    }
-  }, [tracks, error]);
-
-  const [stats, setStats] = useState<{ review_count: number; avg_rating: number | null }>({ review_count: 0, avg_rating: null });
-  const [recentFiveStar, setRecentFiveStar] = useState<ReviewRecord[]>([]);
-
-  useEffect(() => {
-    fetchReviewStats()
-      .then(setStats)
-      .catch(() => setStats({ review_count: 0, avg_rating: null }));
-
-    // 3 cards matches the intended homepage layout.
-    fetchReviews({ rating: 5, random: true, limit: 3 })
-      .then(setRecentFiveStar)
-      .catch(() => setRecentFiveStar([]));
-  }, []);
+  const statsLoad = useResource(useMemo(() => createResource(fetchReviewStats), []));
+  const stats = statsLoad.data;
+  const reviews = useResource(useMemo(() => createResource(
+    () => fetchReviews({ rating: 5, random: true, limit: 3 })
+  ), []));
+  const recentFiveStar = reviews.data ?? [];
+  const retryFailed = () => {
+    if (error) void reload();
+    if (statsLoad.error) void statsLoad.reload();
+    if (reviews.error) void reviews.reload();
+  };
 
   const featuredTracks = useMemo(() => selectFeaturedTracks(tracks), [tracks]);
   const trackById = useMemo(() => new Map(tracks.map((tr) => [tr.id, tr])), [tracks]);
@@ -87,17 +78,17 @@ export function HomePage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white/95 backdrop-blur rounded-lg border p-5 shadow-sm">
               <Mountain className="size-6 text-green-600 mb-2" />
-              <div className="text-3xl leading-none">{loading ? '…' : tracks.length}</div>
+              <div className="text-3xl leading-none">{!tracks.length && (loading || error) ? '…' : tracks.length}</div>
               <div className="text-gray-500 text-sm mt-1">{t('home.statsTrails')}</div>
             </div>
             <div className="bg-white/95 backdrop-blur rounded-lg border p-5 shadow-sm">
               <Users className="size-6 text-green-600 mb-2" />
-              <div className="text-3xl leading-none">{stats.review_count}</div>
+              <div className="text-3xl leading-none">{stats?.review_count ?? '—'}</div>
               <div className="text-gray-500 text-sm mt-1">{t('home.statsReviews')}</div>
             </div>
             <div className="bg-white/95 backdrop-blur rounded-lg border p-5 shadow-sm">
               <Star className="size-6 text-green-600 mb-2" />
-              <div className="text-3xl leading-none">{stats.avg_rating != null ? stats.avg_rating.toFixed(1) : '—'}</div>
+              <div className="text-3xl leading-none">{stats?.avg_rating != null ? stats.avg_rating.toFixed(1) : '—'}</div>
               <div className="text-gray-500 text-sm mt-1">{t('home.statsAvgRating')}</div>
             </div>
           </div>
@@ -106,12 +97,13 @@ export function HomePage() {
 
       {/* Featured */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        {error && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
-            <p className="text-red-800">{t('home.errorLoading')} {error}</p>
-          </div>
-        )}
-        
+        <LoadStatus
+          loading={loading || statsLoad.loading || reviews.loading}
+          initial={(loading && !tracks.length) || (statsLoad.loading && !stats) || (reviews.loading && !reviews.data)}
+          error={error || statsLoad.error || reviews.error}
+          reload={retryFailed}
+        />
+
         <div className="flex items-end justify-between gap-4 mb-6">
           <div>
             <h2 className="text-2xl mb-1">{t('home.featuredTitle')}</h2>
@@ -123,9 +115,7 @@ export function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {loading ? (
-            <div className="col-span-3 text-center py-8 text-gray-500">{t('app.loading')}</div>
-          ) : featuredTracks.length === 0 ? (
+          {!loading && !error && featuredTracks.length === 0 ? (
             <div className="col-span-3 text-center py-8 text-gray-500">{t('home.noTracks')}</div>
           ) : (
             featuredTracks.map((track) => (
@@ -148,7 +138,7 @@ export function HomePage() {
             </Link>
           </div>
 
-          {recentFiveStar.length === 0 ? (
+          {!reviews.loading && !reviews.error && recentFiveStar.length === 0 ? (
             <div className="bg-white rounded-lg border p-12 text-center">
               <MessageSquare className="size-12 text-gray-300 mx-auto mb-4" />
               <p className="text-gray-600">{t('feedback.noFeedbackTitle')}</p>

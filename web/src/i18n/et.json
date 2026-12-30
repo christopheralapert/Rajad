@@ -1,5 +1,10 @@
 {
   "app": {
+    "waking": "Server ärkab, esimene laadimine võib võtta kuni minuti",
+    "retry": "Proovi uuesti",
+    "skip": "Liigu sisuni",
+    "menu": "Ava või sulge menüü",
+    "description": "Avasta Eesti matkaradu kaardil, leia sobiv rada ja loe matkajate tagasisidet.",
     "name": "Eesti matkarajad",
     "loading": "Laeb…",
     "error": "Midagi läks valesti."
