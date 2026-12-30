@@ -56,6 +56,7 @@
     "openList": "Trails",
     "openDetails": "View details",
     "closeDetails": "Close",
+    "invalidTrack": "Trail not found.",
     "legendTitle": "Map legend",
     "legendTrailLocation": "Trail location",
     "legendSelectedTrail": "Selected trail",
@@ -71,7 +72,7 @@
   },
   "filter": {
     "title": "Find trails",
-    "subtitle": "Search trails and filter by location, length, difficulty and environment where available.",
+    "subtitle": "Search trails by location and length",
     "county": "County",
     "municipality": "Municipality",
     "all": "All",

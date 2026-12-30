@@ -57,6 +57,7 @@
     "openList": "Rajad",
     "openDetails": "Vaata lähemalt",
     "closeDetails": "Sulge",
+    "invalidTrack": "Rada ei leitud.",
     "legendTitle": "Kaardi legend",
     "legendTrailLocation": "Raja asukoht",
     "legendSelectedTrail": "Valitud rada",
@@ -71,7 +72,7 @@
   },
   "filter": {
     "title": "Leia rajad",
-    "subtitle": "Otsi radu ja filtreeri neid olemasolevate andmete põhjal asukoha, pikkuse, raskusastme ja keskkonna järgi.",
+    "subtitle": "Otsi radu asukoha ja pikkuse järgi",
     "county": "Maakond",
     "municipality": "Omavalitsus",
     "all": "Kõik",

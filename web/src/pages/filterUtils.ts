@@ -48,18 +48,31 @@ export function serializeFilters(state: FilterState): URLSearchParams {
 }
 
 function counties(track: HikingTrackView) {
-  return (track.counties?.length ? track.counties : [track.county]).map(name => name.trim());
+  const keys = track.countyKeys?.length ? track.countyKeys : track.counties;
+  return (keys?.length ? keys : [track.county]).map(name => name.trim());
+}
+
+function municipalityKey(track: HikingTrackView) {
+  return (track.municipalityKey ?? track.municipality).trim();
 }
 
 export function filterOptions(tracks: HikingTrackView[], county: string, lang: 'et' | 'en') {
   function distinct(values: string[]) {
     return [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, lang));
   }
-  const countyNames = distinct(tracks.flatMap(counties));
+  const labels = { county: new Map<string, string>(), municipality: new Map<string, string>() };
+  for (const track of tracks) {
+    counties(track).forEach((key, index) => {
+      labels.county.set(key, track.counties?.[index]?.trim() || track.county.trim() || key);
+    });
+    labels.municipality.set(municipalityKey(track), track.municipality.trim());
+  }
+  const countyNames = distinct([...labels.county.keys()]);
   const local = countyNames.includes(county) ? tracks.filter(t => counties(t).includes(county)) : tracks;
   return {
+    labels,
     county: countyNames,
-    municipality: distinct(local.map(t => t.municipality.trim())),
+    municipality: distinct(local.map(municipalityKey)),
     difficulty: distinct(tracks.map(t => t.difficulty ?? '')),
     environment: distinct(tracks.map(t => t.environment ?? '')),
   };
@@ -75,7 +88,7 @@ export function filterTracks(
 
   return tracks.filter((track) => {
     if (filters.county && !counties(track).includes(filters.county)) return false;
-    if (filters.municipality && track.municipality.trim() !== filters.municipality) return false;
+    if (filters.municipality && municipalityKey(track) !== filters.municipality) return false;
     if (filters.difficulty && track.difficulty !== filters.difficulty) return false;
     if (filters.environment && track.environment !== filters.environment) return false;
 

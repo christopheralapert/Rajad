@@ -1,28 +1,21 @@
 import { TrackFacts } from '../components/TrackFacts';
 import { TrackImage } from '../components/TrackImage';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Search, MapPin, Star, X, List } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { GeoJSON, MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import 'leaflet.markercluster';
+import 'leaflet.markercluster/dist/MarkerCluster.css';
 
 import { Input } from '../components/ui/input';
 import { Button } from '../components/ui/button';
-import { ScrollArea } from '../components/ui/scroll-area';
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from '../components/ui/drawer';
 
 import { useTracks } from '../hooks/useTracks';
 import { useTrack } from '../hooks/useTrack';
 import type { HikingTrackView } from '../domain/track';
-
-// Fix Leaflet default marker icons in bundlers
-delete (L.Icon.Default.prototype as any)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-});
 
 function MapAutoResize() {
   const map = useMap();
@@ -117,6 +110,41 @@ function makeMarkerIcon(track: HikingTrackView, isSelected: boolean) {
   });
 }
 
+function TrailClusters({ tracks, selectedId, onSelect }: {
+  tracks: HikingTrackView[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    const group = L.markerClusterGroup({
+      iconCreateFunction: cluster => L.divIcon({
+        className: 'trail-cluster',
+        html: '<span class="grid size-full place-items-center rounded-full bg-green-700 text-white font-bold ring-4 ring-green-600/30">'
+          + cluster.getChildCount() + '</span>',
+        iconSize: [40, 40],
+      }),
+    });
+    const markers: L.Marker[] = [];
+    for (const track of tracks) {
+      if (!track.coordinates || track.id === selectedId) continue;
+      markers.push(L.marker(track.coordinates, { icon: makeMarkerIcon(track, false), title: track.name })
+        .on('click', () => onSelect(track.id)));
+    }
+    group.addLayers(markers);
+    group.addTo(map);
+    return () => {
+      group.remove();
+      group.clearLayers();
+    };
+  }, [map, tracks, selectedId, onSelect]);
+
+  return null;
+}
+
+const LIST_BATCH = 100;
+
 const difficultyPills: Record<string, string> = {
   Easy: 'bg-green-100 text-green-700',
   Moderate: 'bg-yellow-100 text-yellow-700',
@@ -138,7 +166,6 @@ function TrackList({
   onSort,
   onSelect,
   t,
-  lang,
   showHeader = true,
 }: {
   title: string;
@@ -153,9 +180,11 @@ function TrackList({
   onSort: (v: SortId) => void;
   onSelect: (id: string) => void;
   t: (k: string, vars?: any) => string;
-  lang: 'et' | 'en';
   showHeader?: boolean;
 }) {
+  const [limit, setLimit] = useState(LIST_BATCH);
+  useEffect(() => setLimit(LIST_BATCH), [searchQuery, sortBy]);
+
   return (
     <div className="h-full flex flex-col">
       {showHeader && (
@@ -190,7 +219,15 @@ function TrackList({
         </select>
       </div>
 
-      <ScrollArea className="flex-1 bg-gray-50">
+      <div
+        key={JSON.stringify([searchQuery, sortBy])}
+        className="flex-1 overflow-y-auto bg-gray-50"
+        onScroll={({ currentTarget: list }) => {
+          if (limit < tracks.length && list.scrollHeight - list.scrollTop - list.clientHeight < 300) {
+            setLimit(current => current + LIST_BATCH);
+          }
+        }}
+      >
         <div className="p-3 space-y-2">
           {loading && (
             <div className="text-center py-10 text-gray-500 text-sm">{t('app.loading')}</div>
@@ -204,7 +241,7 @@ function TrackList({
             <div className="text-center py-10 text-gray-500 text-sm">{t('map.noTracks')}</div>
           )}
 
-          {tracks.map((track) => {
+          {tracks.slice(0, limit).map((track) => {
             const isSelected = track.id === selectedId;
             const avg = ratingLabel(track.avgRating);
             return (
@@ -270,7 +307,7 @@ function TrackList({
             );
           })}
         </div>
-      </ScrollArea>
+      </div>
     </div>
   );
 }
@@ -286,8 +323,12 @@ export function MapPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortId>('name-asc');
 
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const markerRef = useRef<L.Marker>(null);
+  const clickedId = useRef<string | null>(null);
+
   const urlParams = new URLSearchParams(location.search);
-  const trackId = urlParams.get('track');
+  const trackId = urlParams.get('track')?.trim() ?? null;
 
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -312,17 +353,30 @@ export function MapPage() {
     return list;
   }, [filteredTracks, sortBy, lang]);
 
-  const selectedTrack = useMemo(() => {
-    if (!trackId) return null;
-    return tracks.find((tr) => tr.id === trackId) ?? null;
-  }, [tracks, trackId]);
+  const { data: detail, error: detailError } = useTrack(trackId, lang);
+  const selectedId = detail?.id ?? trackId;
+  const selectedTrack = tracks.find(track => track.id === selectedId);
+  const effectiveSelected = detail ?? selectedTrack ?? null;
+  const position = effectiveSelected?.coordinates ?? selectedTrack?.coordinates;
+  const invalidTrack = trackId === '' || (detailError && !effectiveSelected);
 
-  const { data: selectedTrackDetail } = useTrack(trackId, lang);
-  const effectiveSelected = selectedTrackDetail ?? selectedTrack;
+  const onSelect = useCallback((id: string) => {
+    setDrawerOpen(false);
+    navigate({ pathname: '/map', search: '?track=' + encodeURIComponent(id) });
+  }, [navigate]);
 
-  const onSelect = (id: string) => {
-    navigate({ pathname: '/map', search: `?track=${encodeURIComponent(id)}` }, { replace: false });
-  };
+  const onMarkerClick = useCallback((id: string) => {
+    clickedId.current = id;
+    onSelect(id);
+  }, [onSelect]);
+
+  // A clicked pin is replaced by the standalone selected marker.
+  useEffect(() => {
+    if (clickedId.current && clickedId.current === selectedId) {
+      markerRef.current?.openPopup();
+      clickedId.current = null;
+    }
+  }, [selectedId]);
 
   const clearSelection = () => {
     navigate({ pathname: '/map', search: '' }, { replace: false });
@@ -330,24 +384,11 @@ export function MapPage() {
 
   const mapCenter: [number, number] = selectedTrack?.coordinates ?? [58.7, 25.0];
 
-  const markerTracks = useMemo(() => {
-    // Keep the map light if the dataset grows.
-    return sortedTracks.filter((tr) => tr.coordinates).slice(0, 400);
-  }, [sortedTracks]);
-
-  const markerIcons = useMemo(() => {
-    const m = new Map<string, L.DivIcon>();
-    for (const tr of markerTracks) {
-      m.set(tr.id, makeMarkerIcon(tr, tr.id === trackId));
-    }
-    return m;
-  }, [markerTracks, trackId]);
-
   const title = t('map.allTrailsTitle');
   const subtitle = t('map.trailsInEstonia', { count: tracks.length });
 
   return (
-    <div className="w-full flex overflow-hidden h-[calc(100vh-4rem)]">
+    <div className="w-full flex flex-1 min-h-0 overflow-hidden">
       {/* Desktop sidebar */}
       <div className="hidden lg:flex lg:w-[360px] bg-white border-r shadow-sm">
         <TrackList
@@ -356,19 +397,18 @@ export function MapPage() {
           tracks={sortedTracks}
           loading={loading}
           error={error}
-          selectedId={trackId}
+          selectedId={selectedId}
           searchQuery={searchQuery}
           onSearch={setSearchQuery}
           sortBy={sortBy}
           onSort={setSortBy}
           onSelect={onSelect}
           t={t}
-          lang={lang}
         />
       </div>
 
       {/* Map */}
-      <div className="flex-1 relative">
+      <div className="flex-1 relative isolate min-w-0">
         <MapContainer
           center={mapCenter}
           zoom={selectedTrack ? 11 : 7}
@@ -377,7 +417,7 @@ export function MapPage() {
           className="w-full h-full"
           style={{ width: '100%', height: '100%' }}
         >
-          <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors" maxZoom={19} />
+          <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | Maa- ja Ruumiamet' maxZoom={19} />
 
           <MapAutoResize />
           <FitToGeometry track={effectiveSelected} />
@@ -390,21 +430,21 @@ export function MapPage() {
             />
           ) : null}
 
-          {markerTracks.map((tr) => (
+          <TrailClusters tracks={filteredTracks} selectedId={selectedId} onSelect={onMarkerClick} />
+          {effectiveSelected && position && (
             <Marker
-              key={tr.id}
-              position={tr.coordinates as [number, number]}
-              icon={markerIcons.get(tr.id)}
-              eventHandlers={{
-                click: () => onSelect(tr.id),
-              }}
+              key={effectiveSelected.id}
+              ref={markerRef}
+              position={position}
+              icon={makeMarkerIcon(effectiveSelected, true)}
+              zIndexOffset={1000}
             >
               <Popup>
                 <div className="min-w-[200px]">
-                  <div className="font-semibold mb-1 text-sm">{tr.name}</div>
-                  {tr.location && <div className="text-xs text-gray-600 mb-2">{tr.location}</div>}
+                  <div className="font-semibold mb-1 text-sm">{effectiveSelected.name}</div>
+                  {effectiveSelected.location && <div className="text-xs text-gray-600 mb-2">{effectiveSelected.location}</div>}
                   <button
-                    onClick={() => onSelect(tr.id)}
+                    onClick={() => onSelect(effectiveSelected.id)}
                     className="text-xs text-green-700 hover:underline"
                   >
                     {t('map.openDetails')}
@@ -412,38 +452,37 @@ export function MapPage() {
                 </div>
               </Popup>
             </Marker>
-          ))}
+          )}
         </MapContainer>
 
         {/* Mobile: bottom sheet list */}
         <div className="lg:hidden absolute top-3 right-3 z-[1000]">
-          <Drawer>
+          <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
             <DrawerTrigger asChild>
               <Button variant="secondary" className="shadow bg-white/95 backdrop-blur">
                 <List className="size-4 mr-2" />
                 {t('map.openList')}
               </Button>
             </DrawerTrigger>
-            <DrawerContent className="max-h-[85vh]">
+            <DrawerContent className="data-[vaul-drawer-direction=bottom]:max-h-[85dvh]">
               <DrawerHeader className="pb-2">
                 <DrawerTitle>{title}</DrawerTitle>
                 <div className="text-xs text-gray-500">{subtitle}</div>
               </DrawerHeader>
-              <div className="h-[75vh]">
+              <div className="min-h-0 h-[75dvh]">
                 <TrackList
                   title={title}
                   subtitle={subtitle}
                   tracks={sortedTracks}
                   loading={loading}
                   error={error}
-                  selectedId={trackId}
+                  selectedId={selectedId}
                   searchQuery={searchQuery}
                   onSearch={setSearchQuery}
                   sortBy={sortBy}
                   onSort={setSortBy}
-                  onSelect={(id) => onSelect(id)}
+                  onSelect={onSelect}
                   t={t}
-                  lang={lang}
                   showHeader={false}
                 />
               </div>
@@ -452,7 +491,7 @@ export function MapPage() {
         </div>
 
         {/* Map legend */}
-        <div className="absolute top-3 left-3 lg:left-auto lg:right-3 z-[500]">
+        <div className="absolute top-3 left-14 lg:left-auto lg:right-3 z-[500]">
           <div className="bg-white/95 backdrop-blur rounded-xl border shadow-sm px-3 py-2 text-xs">
             <div className="font-semibold text-sm mb-2">{t('map.legendTitle')}</div>
             <div className="space-y-1 text-gray-700">
@@ -474,14 +513,14 @@ export function MapPage() {
 
         {/* Selected trail card */}
         {effectiveSelected && (
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-[800] w-[min(860px,calc(100%-1.5rem))]">
+          <div className="absolute bottom-10 max-h-[min(calc(50%-3rem),calc(100%-12rem))] overflow-y-auto rounded-2xl left-1/2 -translate-x-1/2 z-[800] w-[min(860px,calc(100%-1.5rem))]">
             <div className="bg-white rounded-2xl border shadow-lg overflow-hidden">
               <div className="flex items-stretch">
                 <div className="hidden sm:block w-56">
                   <TrackImage track={effectiveSelected} />
                 </div>
 
-                <div className="flex-1 p-4">
+                <div className="flex-1 min-w-0 p-4 [overflow-wrap:anywhere]">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="text-lg font-semibold leading-tight">{effectiveSelected.name}</div>
@@ -550,10 +589,12 @@ export function MapPage() {
           </div>
         )}
 
-        {/* Attribution */}
-        <div className="absolute bottom-2 left-2 z-[400] bg-white/90 backdrop-blur rounded px-2 py-1 text-[10px] text-gray-600 shadow pointer-events-none">
-          © OpenStreetMap
-        </div>
+        {invalidTrack && (
+          <div role="status" className="absolute bottom-10 left-3 flex items-center gap-2 bg-white rounded-lg shadow px-3 py-2 text-sm">
+            {t('map.invalidTrack')}
+            <button onClick={clearSelection} aria-label={t('map.closeDetails')}><X className="size-4" /></button>
+          </div>
+        )}
       </div>
     </div>
   );

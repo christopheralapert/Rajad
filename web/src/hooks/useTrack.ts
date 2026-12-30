@@ -5,32 +5,26 @@ import { toTrackViewDetail, type HikingTrackView } from '../domain/track';
 import { EVENTS } from '../lib/invalidate';
 
 export function useTrack(id: string | null, lang: 'et' | 'en') {
-  const [data, setData] = useState<HikingTrackView | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{
+    id: string;
+    data: HikingTrackView | null;
+    error: string | null;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
     async function run() {
-      if (!id) {
-        setData(null);
-        setError(null);
-        setLoading(false);
-        return;
-      }
+      setResult(null);
+      if (!id) return;
 
       try {
-        setLoading(true);
-        setError(null);
         const record = await fetchTrack(id);
         if (cancelled) return;
-        setData(toTrackViewDetail(record, lang, API_BASE));
+        setResult({ id, data: toTrackViewDetail(record, lang, API_BASE), error: null });
       } catch (e: any) {
         if (cancelled) return;
-        setError(e?.message ?? 'Failed to load track');
-      } finally {
-        if (!cancelled) setLoading(false);
+        setResult({ id, data: null, error: e?.message ?? 'Failed to load track' });
       }
     }
 
@@ -49,5 +43,7 @@ export function useTrack(id: string | null, lang: 'et' | 'en') {
     };
   }, [id, lang]);
 
-  return { data, loading, error };
+  return result?.id === id
+    ? { data: result.data, error: result.error, loading: false }
+    : { data: null, error: null, loading: !!id };
 }

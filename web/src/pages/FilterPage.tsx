@@ -125,7 +125,7 @@ export function FilterPage() {
                       <SelectItem value="*">{t('filter.all')}</SelectItem>
                       {options[field].map(value => (
                         <SelectItem key={value} value={value}>
-                          {field === 'difficulty' || field === 'environment' ? t(`${field}.${value}`) : value}
+                          {field === 'difficulty' || field === 'environment' ? t(`${field}.${value}`) : options.labels[field].get(value) || value}
                         </SelectItem>
                       ))}
                     </SelectContent>

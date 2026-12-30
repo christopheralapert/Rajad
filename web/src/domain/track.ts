@@ -48,6 +48,8 @@ export interface HikingTrackView {
   name: string;
   county: string;
   counties?: string[];
+  countyKeys?: string[];
+  municipalityKey?: string;
   sourceUrl?: string | null;
   segmentCount?: number;
   estimatedDurationMinutes?: number | null;
@@ -72,8 +74,11 @@ export interface HikingTrackView {
 export function toTrackView(record: TrackRecord, lang: 'et' | 'en', apiBase = ''): HikingTrackView {
   const isEn = lang === 'en';
   const name = isEn ? record.name_en : record.name_et;
-  const county = (isEn ? record.county_en : record.county_et) ?? '';
-  const municipality = (isEn ? record.municipality_en : record.municipality_et) ?? '';
+  const county = (isEn ? record.county_en : null) ?? record.county_et ?? '';
+  const countyKeys = record.counties_et?.length
+    ? record.counties_et
+    : record.county_et ? [record.county_et] : [];
+  const municipality = (isEn ? record.municipality_en : null) ?? record.municipality_et ?? '';
   const location = (isEn ? record.location_en : record.location_et) ?? '';
   const description = (isEn ? record.description_en : record.description_et) ?? '';
   const highlights = (isEn ? record.highlights_en : record.highlights_et) ?? [];
@@ -86,7 +91,11 @@ export function toTrackView(record: TrackRecord, lang: 'et' | 'en', apiBase = ''
     id: record.id,
     name,
     county,
-    counties: (isEn ? record.counties_en : record.counties_et) ?? (county ? [county] : []),
+    countyKeys,
+    counties: isEn && record.counties_en?.length
+      ? record.counties_en
+      : countyKeys.map(key => key === record.county_et ? county : key),
+    municipalityKey: record.municipality_et ?? municipality,
     sourceUrl: record.source_url ?? null,
     segmentCount: record.segment_count ?? 1,
     estimatedDurationMinutes: estimatedDurationMinutes(record.length_km, record.duration),
