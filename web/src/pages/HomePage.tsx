@@ -1,6 +1,7 @@
 import { LoadStatus } from '../components/LoadStatus';
 import { selectFeaturedTracks } from '../domain/track';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { HeroBackground } from './HeroBackground';
 import { Link } from 'react-router-dom';
 import { Compass, MessageSquare, Mountain, Star, Users } from 'lucide-react';
 import { TrackCard } from '../components/TrackCard';
@@ -17,7 +18,13 @@ export function HomePage() {
 
   // Use Vite's BASE_URL to properly reference public assets when deployed in a subfolder
   const base = import.meta.env.BASE_URL;
-  const heroImg = `${base}images/hero.jpg`;
+  const [motion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)'));
+  const [reducedMotion, setReducedMotion] = useState(motion.matches);
+  useEffect(() => {
+    const update = () => setReducedMotion(motion.matches);
+    motion.addEventListener('change', update);
+    return () => motion.removeEventListener('change', update);
+  }, [motion]);
 
   const statsLoad = useResource(useMemo(() => createResource(fetchReviewStats), []));
   const stats = statsLoad.data;
@@ -38,11 +45,7 @@ export function HomePage() {
     <div className="min-h-screen">
       <div className="relative">
         <div className="relative overflow-hidden min-h-[52vh] md:min-h-[68vh]">
-          <img
-            className="absolute inset-0 w-full h-full object-cover object-[50%_30%]"
-            src={heroImg}
-            alt=""
-          />
+          <HeroBackground base={base} reducedMotion={reducedMotion} />
 
           {/* Overlay */}
           <div className="absolute inset-0 bg-gradient-to-r from-emerald-950/70 via-emerald-900/55 to-emerald-900/35" />
