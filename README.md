@@ -1,77 +1,84 @@
-# Rajad webapp (ET/EN) + andmebaas + kaart
+# Rajad
 
-See projekt sisaldab:
-- **web/** – React + Vite kasutajaliides (ET/EN keelevahetus)
-- **server/** – Node/Express API + **PostgreSQL + PostGIS** andmebaas
-- **Maa-ameti (Maa- ja Ruumiamet) aluskaart** (TMS) läbi proxy
-- import-skript, mis toob **Eesti matkarajad** Maa-ameti **Huvipunktide (POI) WFS** teenusest andmebaasi
+Leia Eesti matkarada nime, asukoha ja pikkuse järgi. Rajad töötab eesti ja inglise keeles nii arvutis kui ka telefonis.
 
-## Miks PostgreSQL + PostGIS?
-- **PostGIS** on de-facto standard geomeetria (rajajoone) salvestamiseks ja päringuteks (kaugus, lõigud, bounding box, jne).
-- Saab teha **kiireid ruumipäringuid** (GiST indeks) kui rajad kasvavad tuhande(te)ni.
-- Avatud lähtekood + lai hostimisvalik (Docker, Supabase, Neon, RDS).
+[Ava Rajad](https://ita24alapert.ita.voco.ee/Rajad/) · [Lähtekood](https://github.com/christopheralapert/Rajad) · [Paigaldus](docs/PAIGALDUS.md) · [Testimine](docs/TESTIMINE.md)
 
-## Logo vahetamine
-Kaardil olev logo tuleb failist **web/public/brand-logo.svg**.
-Asenda see oma logoga (säilita sama failinimi) ja UI kasutab automaatselt teie logo.
+Tasuta Renderi server läheb jõudeolekul unerežiimi. Esimene päring võib võtta kuni minuti.
 
-## Andmeallikas: kõik Eesti matkarajad
-Andmete import käib Maa- ja Ruumiameti WFS teenustest (OGC standard) ja salvestatakse PostGIS-i.
+| Avaleht | Kaart |
+| --- | --- |
+| ![Avaleht](docs/screenshots/avaleht.png) | ![Rajad kaardil](docs/screenshots/kaart.png) |
+| **Filter** | **Mobiilivaade** |
+| ![Radade filtreerimine](docs/screenshots/filter.png) | <img src="docs/screenshots/mobiil.png" alt="Rajad telefonis" width="180"> |
 
-**Oluline:** vaikimisi impordib projekt ainult *kontrollitud (vetted)* kihte (allowlist), mis on dokumenteeritud Maa- ja Ruumiameti Geoportaalis.
-Allowlist asub failis **server/src/verified-trail-layers.mjs**.
+## Võimalused
 
-Vaikimisi imporditakse:
-- `poi_rmk_matkarada_j` (RMK matkarajad)
-- `poi_rmk_matkatee_j` (RMK matkatee lõigud)
-- `poi_kea_matkarada_j` (Keskkonnaameti/KOV matkarajad)
-- `poi_eestiterviserada_j` (Eesti Terviserajad)
+- Otsi nime, maakonna või kirjelduse järgi. Kombineeri filtreid ja järjesta rajad pikkuse järgi.
+- Vaata kaardil alguspunkti ja olemasolu korral rajajoont.
+- Loe arvustusi, hinda rada ja lisa arvustusele fotosid.
 
-Kui soovid importida *lisakihte*, lisa need esmalt **server/src/verified-trail-layers.mjs** faili (soovitatav).
-Ajutiseks override'iks võid panna `.env` faili `MAAAMET_POI_TYPENAMES=...`, kuid mitte-allowlist kihid blokeeritakse, kuni seadistad `ALLOW_UNVERIFIED_LAYERS=true`.
+## Arhitektuur
 
-### Andmete viitamine
-Kui avaldad kaardipilte või andmeid, lisa allikaviide (nt "Aluskaart / rajad: Maa- ja Ruumiamet 2026").
+| Teenus | Ülesanne | Tehnoloogia |
+| --- | --- | --- |
+| cPanel | Teenindab staatilist veebirakendust | React 18, TypeScript, Vite 6, React Leaflet, i18next |
+| Render | Pakub radade, arvustuste ja fotode API-t | Node.js, Express 4, TypeScript, pg, Zod |
+| Supabase | Hoiab radasid, ruumiandmeid, arvustusi ja fotosid | PostgreSQL, PostGIS, Storage |
 
-## Käivitamine (arendus)
+## Kohalik käivitamine
 
-### 1) Andmebaas
+Vaja on Node.js 22, npm-i ja Docker Compose’i. Alusta projekti juurkaustas. [Compose](docker-compose.yml) käivitab ainult andmebaasi.
 
-```bash
-cd rajad-webapp
+```sh
 docker compose up -d
-```
-
-### 2) Server
-
-```bash
+docker compose exec db pg_isready -U postgres -d estonia_trails
 cd server
-cp .env.example .env
-npm install
+npm ci
+```
 
-# loob tabelid + PostGIS
+Kopeeri [serveri näidis](server/.env.example) samasse kausta nimega `.env`. Kasuta `DATABASE_URL`-is kohaliku andmebaasi aadressi `127.0.0.1:5432`. Sea `DB_SSL=disable`, `PORT=3001` ja `CORS_ORIGIN=http://127.0.0.1:3000`. Jäta Supabase’i ühendus ja võti tühjaks.
+
+Kui andmebaas võtab ühendusi vastu, käivita serveri kaustas järgmised käsud. Tühja baasi täitmiseks käivita pärast `db:init` käsku `npm run import:maaamet:wfs`. Import vajab internetiühendust.
+
+```sh
 npm run db:init
-
-# toob matkarajad WFS-ist
-npm run import:maaamet:wfs
-
-# käivita API
 npm run dev
 ```
 
-### 3) Veeb
+Teises terminalis alusta samuti juurkaustast. Jäta `VITE_API_BASE` kohalikus arenduses tühjaks, et Vite edastaks API päringud serverile.
 
-```bash
+```sh
 cd web
-npm install
-npm run dev
+npm ci
+npm run dev -- --host 127.0.0.1
 ```
 
-Ava: http://localhost:3000
+Ava [rakendus](http://127.0.0.1:3000/) ja kontrolli [API olekut](http://127.0.0.1:3001/api/health). Täielik tootmiskeskkonna muutujate loend on [paigaldusjuhendis](docs/PAIGALDUS.md).
 
-## Märkused aluskaardi kohta
-Maa-amet soovitab TMS teenuse kasutamisel:
-- lisada identifitseerivad parameetrid (`ASUTUS`, `KESKKOND`, jne)
-- kasutada proxy't.
-Seetõttu on veebis `TileLayer` URL kujul `/api/maaamet/...` ning server teeb päringu edasi Maa-ameti tile serverisse.
+## Testid
 
+Käivita juurkaustas `npm --prefix web test` ja `npm --prefix server test`. [Testimisjuhend](docs/TESTIMINE.md) kirjeldab ka käsitsi kontrolli ja jõudluse mõõtmist.
+
+## Projekti struktuur
+
+```text
+.
+├── web/
+│   └── src/          kasutajaliides, tõlked ja testid
+├── server/
+│   ├── src/          API
+│   ├── scripts/      andmebaasi loomine ja import
+│   ├── sql/          skeem ja migratsioonid
+│   └── test/         API testid
+├── deploy/           Apache’i ümbersuunamisreeglid
+└── docs/             juhendid ja kuvatõmmised
+```
+
+## Andmed ja litsentsid
+
+Rajad imporditakse Maa- ja Ruumiameti WFS-teenuse [kontrollitud kihtidest](server/src/verified-trail-layers.mjs). Aluskaart pärineb OpenStreetMapist (ODbL). Vaata [allikaid ja litsentse](ATTRIBUTIONS.md).
+
+## English summary
+
+[Rajad](https://ita24alapert.ita.voco.ee/Rajad/) is a bilingual hiking guide for Estonia. Search and filter trails, explore routes on a map and share reviews with photos. The first request may take up to a minute.

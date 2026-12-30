@@ -1,31 +1,19 @@
-# Database changes
+# Andmebaasi muudatused
 
-Apply migrations manually in numeric order. Before applying `002_rls.sql`, run its
-header query using the API connection role. Check the result for every table.
-The role also needs its usual SQL privileges. Review and remove any existing
-client policies on these tables before applying the migration. The migration
-leaves the extension's spatial reference table alone.
+Tee enne muudatusi täielik varukoopia või eksport. Kontrolli, et saad selle taastada. Salvesta radade ja arvustuste arv, õigused, turbereeglid, RLS-i olek ja funktsioonide seaded.
 
-## Review moderation
+Tühjas baasis loo PostGIS-iga [skeem](schema.sql). Olemasoleva tootmisbaasi järjekord on **004 → 001 → 002**. Käivita iga rakendamata fail tervikuna Supabase’i SQL Editoris. Vea korral peatu.
 
-Apply `003_review_moderation.sql` before setting `REVIEW_MODERATION=true`.
-Restart the API after changing the schema or the setting. The API checks for
-the column at startup. Without it, all reviews are treated as approved.
+1. [004 – duplikaadid](migrations/004_remove_duplicate_trails.sql) sobib ainult vastavale tootmisandmestikule. Skript varundab eemaldatavad read tabelisse `maintenance.removed_duplicate_tracks`, seob arvustused säilivate radadega ja eemaldab 199 duplikaati. Arvude lahknevus katkestab tehingu. Kontrolli, et radu jäi 199 võrra vähem ja arvustuste arv ei muutunud. Ära käivita seda tühjas baasis ega teist korda.
+2. [001 – kaanepildid](migrations/001_clear_broken_covers.sql) tühjendab katkised `/uploads/`-viited. Kontrolli tulemust faili alguse valikpäringuga.
+3. [002 – reataseme turve](migrations/002_rls.sql) piirab otsest ligipääsu tabelitele. Käivita esmalt faili päises olev päring API andmebaasirolliga. Iga tabeli `api_access` peab olema `true` ja rollil peavad olema vajalikud SQL-õigused. Vaata üle ja lahenda vastuolud olemasolevate kliendipoliitikatega. Pärast käivitamist kontrolli radade lugemist API kaudu.
 
-Existing reviews start as `approved`. With moderation enabled, new reviews start
-as `pending`. In Supabase Table Editor, open `public.reviews`, filter `status`
-to `pending`, check the text and photos, then edit the status cell and save.
-Use `approved` to publish or `hidden` to withhold a review. Only approved reviews
-appear in public results, ratings, counts and fallback images. Files in a
-public Storage bucket remain accessible to anyone with their URL.
+## Valikuline modereerimine
 
-The default `REVIEW_MODERATION=false` approves new reviews immediately.
-Previously pending or hidden reviews keep their status.
+Rakenda [003](migrations/003_review_moderation.sql) enne `REVIEW_MODERATION=true` seadmist. Taaskäivita API pärast skeemi või seadistuse muutmist. Olemasolevad arvustused saavad oleku `approved`. Uued jäävad modereerimisel ootele (`pending`).
 
-## Database connections
+Ava Supabase’i Table Editoris `public.reviews`, filtreeri ootel kirjed ja kontrolli teksti ning pilte. Avaldamiseks vali `approved`, peitmiseks `hidden`. Avaliku konteineri fotod jäävad otselingiga kättesaadavaks. Vaikeseade `REVIEW_MODERATION=false` avaldab uued arvustused kohe ja säilitab varasemad olekud.
 
-Set `DB_SSL=verify` to verify the server certificate. Supply a PEM certificate
-in `DB_SSL_CA` or its path in `DB_SSL_CA_FILE` for a private CA. Explicit
-settings take precedence over URL SSL parameters. Localhost defaults to
-`disable`. Elsewhere, leaving the setting unset retains the connection's TLS
-selection and logs a warning. TLS connections require certificate verification.
+## Taastamine
+
+Peata kirjutamine ja säilita vahepealsed muudatused. Kontrolli täisvarukoopiat eraldi baasis, taasta andmed ja õigused ning võrdle ridade arve ja arvustuste seoseid. Skeemi `maintenance` koopia üksi ei taasta varasemaid seoseid ega õigusi. Enne kirjutamise lubamist korda [paigalduse kontrolle](../../docs/PAIGALDUS.md).
