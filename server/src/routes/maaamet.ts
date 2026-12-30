@@ -1,11 +1,12 @@
 import { Router } from 'express';
+import { asyncHandler } from '../asyncHandler.js';
 
 export const maaametRouter = Router();
 
 // Proxy for Maa- ja Ruumiamet (Maa-amet) TMS tiles.
 // Maa-amet's documentation recommends using a proxy and adding identifying parameters
 // (ASUTUS / KESKKOND / optional IS).
-maaametRouter.get('/tms/:tileSet/:z/:x/:y.:ext', async (req, res) => {
+maaametRouter.get('/tms/:tileSet/:z/:x/:y.:ext', asyncHandler(async (req, res) => {
   const { tileSet, z, x, y, ext } = req.params;
 
   // Basic hardening (tileSet is part of the remote path)
@@ -34,21 +35,22 @@ maaametRouter.get('/tms/:tileSet/:z/:x/:y.:ext', async (req, res) => {
 
   try {
     const upstream = await fetch(remoteUrl, {
+      signal: AbortSignal.timeout(15000),
       headers: { 'User-Agent': 'rajad-webapp/1.0' },
     });
 
     if (!upstream.ok) {
-      res.status(upstream.status).send(`Upstream error: ${upstream.statusText}`);
+      res.status(upstream.status).json({ error: 'Tile proxy failed' });
       return;
     }
 
+    const buf = Buffer.from(await upstream.arrayBuffer());
     const contentType = upstream.headers.get('content-type') || (ext === 'png' ? 'image/png' : 'image/jpeg');
     res.setHeader('Content-Type', contentType);
     res.setHeader('Cache-Control', 'public, max-age=86400');
 
-    const buf = Buffer.from(await upstream.arrayBuffer());
     res.send(buf);
-  } catch (e: any) {
-    res.status(502).json({ error: e?.message || 'Tile proxy failed' });
+  } catch {
+    res.status(502).json({ error: 'Tile proxy failed' });
   }
-});
+}));

@@ -1,8 +1,18 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../db.js';
+import { asyncHandler } from '../asyncHandler.js';
 
 export const tracksRouter = Router();
+
+const trackId = z.string().uuid();
+tracksRouter.param('id', (req, res, next) => {
+  if (!trackId.safeParse(req.params.id).success) {
+    res.status(400).json({ error: 'Invalid id' });
+    return;
+  }
+  next();
+});
 
 function geometryToSvg(geometry: any, opts?: { width?: number; height?: number }) {
   const width = opts?.width ?? 360;
@@ -80,18 +90,14 @@ function geometryToSvg(geometry: any, opts?: { width?: number; height?: number }
   );
 }
 
-tracksRouter.get('/:id/preview.svg', async (req, res) => {
-  const schema = z.object({ id: z.string().min(1) });
-  const parsed = schema.safeParse(req.params);
-  if (!parsed.success) return res.status(400).send('Invalid id');
-
+tracksRouter.get('/:id/preview.svg', asyncHandler(async (req, res) => {
   const [row] = await query(
     `
     SELECT CASE WHEN geom IS NULL THEN NULL ELSE (ST_AsGeoJSON(geom)::json) END AS geometry_geojson
     FROM tracks
     WHERE id = $1
     `,
-    [parsed.data.id],
+    [req.params.id],
   );
 
   if (!row) return res.status(404).send('Not found');
@@ -100,9 +106,9 @@ tracksRouter.get('/:id/preview.svg', async (req, res) => {
   res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=86400');
   res.send(svg);
-});
+}));
 
-tracksRouter.get('/', async (_req, res) => {
+tracksRouter.get('/', asyncHandler(async (_req, res) => {
   const rows = await query(
     `
     WITH stats AS (
@@ -159,13 +165,9 @@ tracksRouter.get('/', async (_req, res) => {
   // Keep backwards compatibility: many front-end components expect `image_url`
   const out = rows.map((r: any) => ({ ...r, image_url: r.display_image_url }));
   res.json(out);
-});
+}));
 
-tracksRouter.get('/:id', async (req, res) => {
-  const schema = z.object({ id: z.string().min(1) });
-  const parsed = schema.safeParse(req.params);
-  if (!parsed.success) return res.status(400).json({ error: 'Invalid id' });
-
+tracksRouter.get('/:id', asyncHandler(async (req, res) => {
   const [row] = await query(
     `
     WITH stats AS (
@@ -219,11 +221,11 @@ tracksRouter.get('/:id', async (req, res) => {
     ) li ON true
     WHERE t.id = $1
     `,
-    [parsed.data.id],
+    [req.params.id],
   );
 
   if (!row) return res.status(404).json({ error: 'Not found' });
 
   const out = { ...row, image_url: (row as any).display_image_url };
   res.json(out);
-});
+}));

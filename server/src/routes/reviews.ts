@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../db.js';
+import { asyncHandler } from '../asyncHandler.js';
 
 export const reviewsRouter = Router();
 
@@ -11,7 +12,7 @@ const accessibilitySchema = z.enum(['Easy', 'Moderate', 'Difficult', 'Very Diffi
 const bestSeasonSchema = z.enum(['Spring', 'Summer', 'Autumn', 'Winter', 'Year-round']);
 
 // GET /api/reviews?trackId=<uuid>&rating=5&random=true&limit=5
-reviewsRouter.get('/', async (req, res) => {
+reviewsRouter.get('/', asyncHandler(async (req, res) => {
   const schema = z.object({
     trackId: z.string().uuid().optional(),
     rating: z.string().transform((v) => Number(v)).pipe(z.number().int().min(1).max(5)).optional(),
@@ -67,78 +68,73 @@ reviewsRouter.get('/', async (req, res) => {
 
   const rows = await query(sql, params);
   res.json(rows);
-});
+}));
 
 // Aggregated filter data from reviews
-reviewsRouter.get('/filter-stats', async (_req, res) => {
-  try {
-    // Get terrain type counts
-    const terrainRows = await query(`
-      SELECT terrain_type, COUNT(DISTINCT track_id)::int AS count
-      FROM reviews
-      WHERE terrain_type IS NOT NULL
-      GROUP BY terrain_type
-    `);
-    
-    // Get trail surface counts
-    const surfaceRows = await query(`
-      SELECT trail_surface, COUNT(DISTINCT track_id)::int AS count
-      FROM reviews
-      WHERE trail_surface IS NOT NULL
-      GROUP BY trail_surface
-    `);
-    
-    // Get accessibility counts
-    const accessRows = await query(`
-      SELECT accessibility, COUNT(DISTINCT track_id)::int AS count
-      FROM reviews
-      WHERE accessibility IS NOT NULL
-      GROUP BY accessibility
-    `);
-    
-    // Get best season counts
-    const seasonRows = await query(`
-      SELECT best_season, COUNT(DISTINCT track_id)::int AS count
-      FROM reviews
-      WHERE best_season IS NOT NULL
-      GROUP BY best_season
-    `);
-    
-    // Convert to objects
-    const terrain_types: Record<string, number> = {};
-    terrainRows.forEach((row: any) => {
-      terrain_types[row.terrain_type] = row.count;
-    });
-    
-    const trail_surfaces: Record<string, number> = {};
-    surfaceRows.forEach((row: any) => {
-      trail_surfaces[row.trail_surface] = row.count;
-    });
-    
-    const accessibility_levels: Record<string, number> = {};
-    accessRows.forEach((row: any) => {
-      accessibility_levels[row.accessibility] = row.count;
-    });
-    
-    const best_seasons: Record<string, number> = {};
-    seasonRows.forEach((row: any) => {
-      best_seasons[row.best_season] = row.count;
-    });
-    
-    res.json({
-      terrain_types,
-      trail_surfaces,
-      accessibility_levels,
-      best_seasons,
-    });
-  } catch (err: any) {
-    console.error('filter-stats error:', err);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
+reviewsRouter.get('/filter-stats', asyncHandler(async (_req, res) => {
+  // Get terrain type counts
+  const terrainRows = await query(`
+    SELECT terrain_type, COUNT(DISTINCT track_id)::int AS count
+    FROM reviews
+    WHERE terrain_type IS NOT NULL
+    GROUP BY terrain_type
+  `);
+
+  // Get trail surface counts
+  const surfaceRows = await query(`
+    SELECT trail_surface, COUNT(DISTINCT track_id)::int AS count
+    FROM reviews
+    WHERE trail_surface IS NOT NULL
+    GROUP BY trail_surface
+  `);
+
+  // Get accessibility counts
+  const accessRows = await query(`
+    SELECT accessibility, COUNT(DISTINCT track_id)::int AS count
+    FROM reviews
+    WHERE accessibility IS NOT NULL
+    GROUP BY accessibility
+  `);
+
+  // Get best season counts
+  const seasonRows = await query(`
+    SELECT best_season, COUNT(DISTINCT track_id)::int AS count
+    FROM reviews
+    WHERE best_season IS NOT NULL
+    GROUP BY best_season
+  `);
+
+  // Convert to objects
+  const terrain_types: Record<string, number> = {};
+  terrainRows.forEach((row: any) => {
+    terrain_types[row.terrain_type] = row.count;
+  });
+
+  const trail_surfaces: Record<string, number> = {};
+  surfaceRows.forEach((row: any) => {
+    trail_surfaces[row.trail_surface] = row.count;
+  });
+
+  const accessibility_levels: Record<string, number> = {};
+  accessRows.forEach((row: any) => {
+    accessibility_levels[row.accessibility] = row.count;
+  });
+
+  const best_seasons: Record<string, number> = {};
+  seasonRows.forEach((row: any) => {
+    best_seasons[row.best_season] = row.count;
+  });
+
+  res.json({
+    terrain_types,
+    trail_surfaces,
+    accessibility_levels,
+    best_seasons,
+  });
+}));
 
 // Overall stats for Home page
-reviewsRouter.get('/stats', async (_req, res) => {
+reviewsRouter.get('/stats', asyncHandler(async (_req, res) => {
   const [row] = await query(
     `
     SELECT
@@ -148,10 +144,10 @@ reviewsRouter.get('/stats', async (_req, res) => {
     `,
   );
   res.json(row ?? { review_count: 0, avg_rating: null });
-});
+}));
 
 // POST /api/reviews - create a new review
-reviewsRouter.post('/', async (req, res) => {
+reviewsRouter.post('/', asyncHandler(async (req, res) => {
   const schema = z.object({
     track_id: z.string().uuid(),
     user_name: z.string().min(1).max(80),
@@ -209,4 +205,4 @@ reviewsRouter.post('/', async (req, res) => {
   );
 
   res.status(201).json({ review, track: stats });
-});
+}));
