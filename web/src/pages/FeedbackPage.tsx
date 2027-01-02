@@ -430,7 +430,7 @@ export function FeedbackPage() {
                   const track = trackById.get(feedback.track_id);
                   return (
                     <div key={feedback.id}>
-                      {track && <div className="mb-2 text-sm text-green-600">{track.name}</div>}
+                      {track && <div className="mb-2 text-sm text-green-700">{track.name}</div>}
                       <FeedbackCard feedback={feedback} />
                     </div>
                   );

@@ -87,7 +87,7 @@ export function FilterPage() {
                   <h2 className="font-semibold">{t('filter.filters')}</h2>
                 </div>
                 {activeFiltersCount > 0 && (
-                  <button onClick={clearFilters} className="text-sm text-green-600 hover:text-green-700">
+                  <button onClick={clearFilters} className="text-sm text-green-700 hover:text-green-800">
                     {t('filter.clear')} ({activeFiltersCount})
                   </button>
                 )}
@@ -181,7 +181,7 @@ export function FilterPage() {
                 <p className="text-gray-600 mb-4">{t('filter.noResults')}</p>
                 <button
                   onClick={clearFilters}
-                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+                  className="px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800"
                 >
                   {t('filter.clearFilters')}
                 </button>
@@ -196,7 +196,7 @@ export function FilterPage() {
             {visibleTracks.length < filteredTracks.length && (
               <div className="mt-6 text-center">
                 <button
-                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+                  className="px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800"
                   onClick={() => update({ visible: filters.visible + PAGE_SIZE })}
                 >
                   {t('filter.showMore')} ({visibleTracks.length} / {filteredTracks.length})

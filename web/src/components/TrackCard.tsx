@@ -32,7 +32,7 @@ export function TrackCard({ track, showViewOnMap = false }: TrackCardProps) {
       <div className="relative h-48">
         <TrackImage track={track} />
         {track.featured && (
-          <div className="absolute top-3 right-3 bg-green-600 text-white px-3 py-1 rounded-full text-sm">
+          <div className="absolute top-3 right-3 bg-green-700 text-white px-3 py-1 rounded-full text-sm">
             {t('track.featured')}
           </div>
         )}
@@ -92,7 +92,7 @@ export function TrackCard({ track, showViewOnMap = false }: TrackCardProps) {
         {showViewOnMap && (
           <Link
             to={`/map?track=${track.id}`}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800 transition-colors"
           >
             <MapPin className="size-4" />
             {t('track.viewOnMap')}
