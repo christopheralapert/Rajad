@@ -42,7 +42,7 @@ export function TrackCard({ track, showViewOnMap = false }: TrackCardProps) {
         <div className="flex items-start justify-between gap-2 mb-2">
           <h3 className="font-semibold">{track.name}</h3>
           {avgLabel && (
-            <div className="flex items-center gap-1 text-yellow-600 flex-shrink-0">
+            <div className="flex items-center gap-1 text-yellow-800 flex-shrink-0">
               <Star className="size-4 fill-current" />
               <span className="text-sm">{avgLabel}</span>
             </div>

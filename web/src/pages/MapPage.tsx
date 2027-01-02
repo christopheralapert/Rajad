@@ -264,7 +264,7 @@ function TrackList({
                 <div className="flex items-start justify-between gap-2">
                   <div className="font-medium text-sm leading-snug line-clamp-2">{track.name}</div>
                   {avg && (
-                    <div className="flex items-center gap-1 text-yellow-600 flex-shrink-0">
+                    <div className="flex items-center gap-1 text-yellow-800 flex-shrink-0">
                       <Star className="size-4 fill-current" />
                       <span className="text-xs font-semibold">{avg}</span>
                     </div>
@@ -545,7 +545,7 @@ export function MapPage() {
 
                     <div className="flex items-center gap-3">
                       {ratingLabel(effectiveSelected.avgRating) && (
-                        <div className="flex items-center gap-1 text-yellow-600">
+                        <div className="flex items-center gap-1 text-yellow-800">
                           <Star className="size-5 fill-current" />
                           <span className="font-semibold">{ratingLabel(effectiveSelected.avgRating)}</span>
                         </div>
